@@ -3,47 +3,55 @@
 import { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import ThemeToggle from './ThemeToggle';
+import type { UserRole } from './lead-types';
 
 interface HeaderProps {
-  role: 'admin' | 'platform_admin' | 'channel_partner';
+  role: UserRole;
   userName: string;
 }
 
+type OpenMenu = 'users' | 'leads' | 'comments' | 'profile' | null;
+
 export default function Header({ role, userName }: HeaderProps) {
   const router = useRouter();
-  const [dropdownOpen,  setDropdownOpen]  = useState(false);
-  const [drawerOpen,    setDrawerOpen]    = useState(false);
+  const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [logoutConfirm, setLogoutConfirm] = useState(false);
-  const [loggingOut,    setLoggingOut]    = useState(false);
-  const [leadsMenuOpen, setLeadsMenuOpen] = useState(false);
-  const [commentsMenuOpen, setCommentsMenuOpen] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
-  const confirmRef  = useRef<HTMLDivElement>(null);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const navRef = useRef<HTMLDivElement>(null);
+  const confirmRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    function h(e: MouseEvent) {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node))
-        setDropdownOpen(false);
+    function handleOutside(e: MouseEvent) {
+      if (navRef.current && !navRef.current.contains(e.target as Node)) {
+        setOpenMenu(null);
+      }
     }
-    document.addEventListener('mousedown', h);
-    return () => document.removeEventListener('mousedown', h);
+    function handleEsc(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        setOpenMenu(null);
+        setLogoutConfirm(false);
+        setDrawerOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
   }, []);
 
   useEffect(() => {
     if (!logoutConfirm) return;
     function h(e: MouseEvent) {
-      if (confirmRef.current && !confirmRef.current.contains(e.target as Node))
+      if (confirmRef.current && !confirmRef.current.contains(e.target as Node)) {
         setLogoutConfirm(false);
+      }
     }
     document.addEventListener('mousedown', h);
     return () => document.removeEventListener('mousedown', h);
-  }, [logoutConfirm]);
-
-  useEffect(() => {
-    if (!logoutConfirm) return;
-    function h(e: KeyboardEvent) { if (e.key === 'Escape') setLogoutConfirm(false); }
-    document.addEventListener('keydown', h);
-    return () => document.removeEventListener('keydown', h);
   }, [logoutConfirm]);
 
   useEffect(() => {
@@ -58,195 +66,221 @@ export default function Header({ role, userName }: HeaderProps) {
     router.refresh();
   }
 
-  const initials = userName.split(' ').slice(0, 2).map(w => w[0]).join('').toUpperCase();
-  const dashHref    = (role === 'admin' || role === 'platform_admin') ? '/dashboard/admin' : '/dashboard/cp';
-  const profileHref = (role === 'admin' || role === 'platform_admin') ? '/dashboard/admin/profile' : '/dashboard/cp/profile';
+  const initials = userName
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join('')
+    .toUpperCase() || 'U';
+
+  const base = role === 'admin' ? '/dashboard/admin' : role === 'user' ? '/dashboard/user' : '/dashboard/cp';
+  const roleLabel = role === 'admin' ? 'Admin' : role === 'user' ? 'User' : 'Channel Partner';
+
+  const leadsItems =
+    role === 'channel_partner'
+      ? [
+          { label: 'All Leads', href: `${base}/leads` },
+          { label: 'Scheduled Leads', href: `${base}/scheduled-leads` },
+        ]
+      : [
+          { label: 'All Leads', href: `${base}/leads` },
+          { label: 'My Leads', href: `${base}/my-leads` },
+          { label: 'Scheduled Leads', href: `${base}/scheduled-leads` },
+        ];
+
+  const commentsItems = [
+    { label: 'All Comments', href: `${base}/all-comments` },
+    { label: 'My Comments', href: `${base}/my-comments` },
+  ];
 
   return (
     <>
-      <header className="header">
-        <Link href={dashHref} className="header-logo">
-          <div className="header-logo-icon">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/>
-            </svg>
-          </div>
-          <div>
-            <div className="header-logo-name">Dhansampatti Finance</div>
-            <div className="header-logo-sub">Loan Management Portal</div>
-          </div>
-        </Link>
+      <header className="crm-header">
+        <div className="crm-header-inner" ref={navRef}>
+          <Link href={base} className="brand-link" onClick={() => setOpenMenu(null)}>
+            <div className="brand-mark">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 2L2 7l10 5 10-5-10-5z" />
+                <path d="M2 17l10 5 10-5" />
+                <path d="M2 12l10 5 10-5" />
+              </svg>
+            </div>
+            <span className="brand-name">Dhansampatti</span>
+            <span className="brand-tag">{roleLabel}</span>
+          </Link>
 
-        {/* Desktop nav */}
-        <nav className="header-nav desktop-nav">
-          {(role === 'admin' || role === 'platform_admin') && (
-            <>
-              <Link href="/dashboard/admin/users" className="btn btn-ghost btn-sm">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-                Users
-              </Link>
-              <div className="relative">
-  <button
-    className="btn btn-ghost btn-sm"
-    onClick={() => setLeadsMenuOpen(!leadsMenuOpen)}
-  >
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
-      stroke="currentColor" strokeWidth="2">
-      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-      <polyline points="14 2 14 8 20 8"/>
-    </svg>
+          <div className="header-right">
+            <nav className="desktop-nav">
+              {role === 'admin' && (
+                <div className="nav-item-wrap">
+                  <button
+                    type="button"
+                    className={`nav-btn${openMenu === 'users' ? ' active' : ''}`}
+                    onClick={() => setOpenMenu((m) => (m === 'users' ? null : 'users'))}
+                  >
+                    Users
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><polyline points="6 9 12 15 18 9" /></svg>
+                  </button>
+                  {openMenu === 'users' && (
+                    <div className="dropdown-menu left">
+                      <Link href="/dashboard/admin/users" className="dropdown-item" onClick={() => setOpenMenu(null)}>Users</Link>
+                      <Link href="/dashboard/admin/channel-partners" className="dropdown-item" onClick={() => setOpenMenu(null)}>Channel Partners</Link>
+                    </div>
+                  )}
+                </div>
+              )}
 
-    Leads
-    <span style={{ marginLeft: 6 }}>▼</span>
-  </button>
+              {role === 'user' && (
+                <Link href="/dashboard/user/users" className="nav-btn" onClick={() => setOpenMenu(null)}>
+                  Users
+                </Link>
+              )}
 
-  {leadsMenuOpen && (
-    <div className="dropdown-menu">
-      <Link
-        href="/dashboard/admin/leads"
-        className="dropdown-item"
-        onClick={() => setLeadsMenuOpen(false)}
-      >
-        All Leads
-      </Link>
-
-      <Link
-        href="/dashboard/admin/my-leads"
-        className="dropdown-item"
-        onClick={() => setLeadsMenuOpen(false)}
-      >
-        My Leads
-      </Link>
-    </div>
-  )}
-</div>
-              <div className="relative">
+              <div className="nav-item-wrap">
                 <button
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => setCommentsMenuOpen(!commentsMenuOpen)}
+                  type="button"
+                  className={`nav-btn${openMenu === 'leads' ? ' active' : ''}`}
+                  onClick={() => setOpenMenu((m) => (m === 'leads' ? null : 'leads'))}
                 >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
-                    stroke="currentColor" strokeWidth="2">
-                    <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
-                  </svg>
-                  Comments
-                  <span style={{ marginLeft: 6 }}>▼</span>
+                  Leads
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><polyline points="6 9 12 15 18 9" /></svg>
                 </button>
-
-                {commentsMenuOpen && (
-                  <div className="dropdown-menu">
-                    <Link
-                      href="/dashboard/admin/all-comments"
-                      className="dropdown-item"
-                      onClick={() => setCommentsMenuOpen(false)}
-                    >
-                      All Comments
-                    </Link>
-
-                    <Link
-                      href="/dashboard/admin/my-comments"
-                      className="dropdown-item"
-                      onClick={() => setCommentsMenuOpen(false)}
-                    >
-                      My Comments
-                    </Link>
+                {openMenu === 'leads' && (
+                  <div className="dropdown-menu left">
+                    {leadsItems.map((item) => (
+                      <Link key={item.href} href={item.href} className="dropdown-item" onClick={() => setOpenMenu(null)}>
+                        {item.label}
+                      </Link>
+                    ))}
                   </div>
                 )}
               </div>
-            </>
-          )}
-          {role === 'channel_partner' && (
-            <Link href="/dashboard/cp/leads" className="btn btn-ghost btn-sm">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-              All Leads
-            </Link>
-          )}
-          <div className="profile-wrapper" ref={dropdownRef}>
-            <button className="profile-avatar" onClick={() => setDropdownOpen(p => !p)} aria-label="Profile menu" aria-expanded={dropdownOpen}>{initials}</button>
-            {dropdownOpen && (
-              <div className="dropdown-menu" role="menu">
-                <div className="dropdown-header">
-                  <strong>{userName}</strong>
-                  <p>{role === 'admin' ? 'Administrator' : role === 'platform_admin' ? 'Platform Admin' : 'Channel Partner'}</p>
-                </div>
-                <Link href={profileHref} className="dropdown-item" onClick={() => setDropdownOpen(false)}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-                  Profile
-                </Link>
-                <button className="dropdown-item danger" onClick={() => { setDropdownOpen(false); setLogoutConfirm(true); }}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-                  Logout
-                </button>
-              </div>
-            )}
-          </div>
-        </nav>
 
-        {/* Mobile hamburger */}
-        <button className="hamburger-btn" onClick={() => setDrawerOpen(true)} aria-label="Open navigation menu">
-          <span /><span /><span />
-        </button>
+              <div className="nav-item-wrap">
+                <button
+                  type="button"
+                  className={`nav-btn${openMenu === 'comments' ? ' active' : ''}`}
+                  onClick={() => setOpenMenu((m) => (m === 'comments' ? null : 'comments'))}
+                >
+                  Comments
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><polyline points="6 9 12 15 18 9" /></svg>
+                </button>
+                {openMenu === 'comments' && (
+                  <div className="dropdown-menu left">
+                    {commentsItems.map((item) => (
+                      <Link key={item.href} href={item.href} className="dropdown-item" onClick={() => setOpenMenu(null)}>
+                        {item.label}
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </nav>
+
+            <ThemeToggle />
+
+            <div className="nav-item-wrap">
+              <button
+                type="button"
+                className="avatar-btn"
+                onClick={() => setOpenMenu((m) => (m === 'profile' ? null : 'profile'))}
+                aria-label="Profile menu"
+              >
+                {initials}
+              </button>
+              {openMenu === 'profile' && (
+                <div className="dropdown-menu">
+                  <div className="dropdown-header">
+                    <strong>{userName}</strong>
+                    <span>{roleLabel}</span>
+                  </div>
+                  <Link href={`${base}/profile`} className="dropdown-item" onClick={() => setOpenMenu(null)}>
+                    Profile
+                  </Link>
+                  <button
+                    type="button"
+                    className="dropdown-item danger"
+                    onClick={() => {
+                      setOpenMenu(null);
+                      setLogoutConfirm(true);
+                    }}
+                  >
+                    Logout
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              className="hamburger-btn"
+              onClick={() => setDrawerOpen(true)}
+              aria-label="Open menu"
+            >
+              <span /><span /><span />
+            </button>
+          </div>
+        </div>
       </header>
 
-      {/* Mobile Drawer */}
       {drawerOpen && (
         <div className="drawer-overlay" onClick={() => setDrawerOpen(false)}>
-          <nav className="drawer-panel" onClick={e => e.stopPropagation()}>
+          <nav className="drawer-panel" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-header">
-              <div className="drawer-user-info">
-                <div className="drawer-avatar">{initials}</div>
-                <div>
-                  <div className="drawer-user-name">{userName}</div>
-                  <div className="drawer-user-role">{role === 'admin' ? 'Administrator' : role === 'platform_admin' ? 'Platform Admin' : 'Channel Partner'}</div>
-                </div>
+              <div>
+                <div style={{ fontWeight: 700, fontSize: '0.875rem' }}>{userName}</div>
+                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{roleLabel}</div>
               </div>
-              <button className="drawer-close" onClick={() => setDrawerOpen(false)} aria-label="Close menu">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              <button type="button" className="modal-close" onClick={() => setDrawerOpen(false)} aria-label="Close">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
               </button>
             </div>
             <div className="drawer-links">
-              <Link href={dashHref} className="drawer-link" onClick={() => setDrawerOpen(false)}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-                Dashboard
-              </Link>
+              <Link href={base} className="drawer-link" onClick={() => setDrawerOpen(false)}>Dashboard</Link>
+
               {role === 'admin' && (
                 <>
-                  <Link href="/dashboard/admin/leads" className="drawer-link" onClick={() => setDrawerOpen(false)}>
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-                    All Leads
-                  </Link>
-                  <Link href="/dashboard/admin/my-leads" className="drawer-link" onClick={() => setDrawerOpen(false)}>
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-                    My Leads
-                  </Link>
-                  <Link href="/dashboard/admin/users" className="drawer-link" onClick={() => setDrawerOpen(false)}>
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-                    Users
-                  </Link>
-                  <Link href="/dashboard/admin/all-comments" className="drawer-link" onClick={() => setDrawerOpen(false)}>
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
-                    All Comments
-                  </Link>
-                  <Link href="/dashboard/admin/my-comments" className="drawer-link" onClick={() => setDrawerOpen(false)}>
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
-                    My Comments
-                  </Link>
+                  <div className="drawer-section">Users</div>
+                  <Link href="/dashboard/admin/users" className="drawer-link" onClick={() => setDrawerOpen(false)}>Users</Link>
+                  <Link href="/dashboard/admin/channel-partners" className="drawer-link" onClick={() => setDrawerOpen(false)}>Channel Partners</Link>
                 </>
               )}
-              {role === 'channel_partner' && (
-                <Link href="/dashboard/cp/leads" className="drawer-link" onClick={() => setDrawerOpen(false)}>
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-                  My Leads
-                </Link>
+
+              {role === 'user' && (
+                <>
+                  <div className="drawer-section">Users</div>
+                  <Link href="/dashboard/user/users" className="drawer-link" onClick={() => setDrawerOpen(false)}>Assigned Channel Partners</Link>
+                </>
               )}
-              <Link href={profileHref} className="drawer-link" onClick={() => setDrawerOpen(false)}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-                My Profile
-              </Link>
+
+              <div className="drawer-section">Leads</div>
+              {leadsItems.map((item) => (
+                <Link key={item.href} href={item.href} className="drawer-link" onClick={() => setDrawerOpen(false)}>
+                  {item.label}
+                </Link>
+              ))}
+
+              <div className="drawer-section">Comments</div>
+              {commentsItems.map((item) => (
+                <Link key={item.href} href={item.href} className="drawer-link" onClick={() => setDrawerOpen(false)}>
+                  {item.label}
+                </Link>
+              ))}
+
+              <div className="drawer-section">Account</div>
+              <Link href={`${base}/profile`} className="drawer-link" onClick={() => setDrawerOpen(false)}>Profile</Link>
             </div>
             <div className="drawer-footer">
-              <button className="drawer-logout-btn" onClick={() => { setDrawerOpen(false); setLogoutConfirm(true); }}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+              <button
+                type="button"
+                className="btn btn-danger-soft"
+                style={{ width: '100%' }}
+                onClick={() => {
+                  setDrawerOpen(false);
+                  setLogoutConfirm(true);
+                }}
+              >
                 Logout
               </button>
             </div>
@@ -254,22 +288,24 @@ export default function Header({ role, userName }: HeaderProps) {
         </div>
       )}
 
-      {/* Logout Confirmation */}
       {logoutConfirm && (
-        <div className="logout-overlay" role="dialog" aria-modal="true" aria-labelledby="logout-title">
-          <div className="logout-popup" ref={confirmRef}>
-            <div className="logout-popup-icon">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>
-              </svg>
+        <div className="modal-backdrop" role="dialog" aria-modal="true">
+          <div className="modal-panel" style={{ width: 360 }} ref={confirmRef}>
+            <div className="modal-header">
+              <h3 className="modal-title">Confirm Logout</h3>
             </div>
-            <h3 id="logout-title" className="logout-popup-title">Confirm Logout</h3>
-            <p className="logout-popup-sub">Are you sure you want to log out of your account?</p>
-            <div className="logout-popup-actions">
-              <button className="btn btn-ghost btn-sm" onClick={() => setLogoutConfirm(false)} disabled={loggingOut}>Cancel</button>
-              <button className="btn btn-danger btn-sm" onClick={confirmLogout} disabled={loggingOut}>
-                {loggingOut ? <span className="spinner" /> : 'Yes, Logout'}
-              </button>
+            <div className="modal-body">
+              <p style={{ color: 'var(--text-secondary)', fontSize: '0.84375rem' }}>
+                Are you sure you want to log out of your account?
+              </p>
+              <div className="modal-actions">
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setLogoutConfirm(false)} disabled={loggingOut}>
+                  Cancel
+                </button>
+                <button type="button" className="btn btn-danger btn-sm" onClick={confirmLogout} disabled={loggingOut}>
+                  {loggingOut ? <span className="spinner" /> : 'Logout'}
+                </button>
+              </div>
             </div>
           </div>
         </div>

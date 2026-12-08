@@ -1,4 +1,4 @@
-import { getSession } from '@/lib/auth';
+import { getSession, dashboardPathForRole } from '@/lib/auth';
 import { redirect } from 'next/navigation';
 import Header from '@/components/Header';
 import LeadDetails from '@/components/LeadDetails';
@@ -9,15 +9,16 @@ export const metadata: Metadata = { title: 'Lead Details — Dhansampatti Financ
 
 export default async function CPLeadDetailsPage({ params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
-  if (!session || session.role !== 'channel_partner') redirect('/login');
+  if (!session) redirect('/login');
+  if (session.role !== 'channel_partner') redirect(dashboardPathForRole(session.role));
 
   const { id } = await params;
 
   return (
     <>
       <Header role="channel_partner" userName={session.name} />
-      <main className="page-container" style={{ padding: '0 1rem' }}>
-        <LeadDetails isAdmin={false} leadId={id} />
+      <main className="page-container">
+        <LeadDetails role="channel_partner" leadId={id} />
       </main>
       <ToastContainer />
     </>

@@ -4,10 +4,18 @@ import { cookies } from 'next/headers';
 const SECRET = new TextEncoder().encode(process.env.JWT_SECRET ?? 'fallback-secret-change-me');
 const COOKIE = 'ds_session';
 
+export type UserRole = 'admin' | 'user' | 'channel_partner';
+
 export interface SessionPayload {
   userId: string;
-  role: 'admin' | 'channel_partner' | 'platform_admin';
+  role: UserRole;
   name: string;
+}
+
+export function dashboardPathForRole(role: UserRole): string {
+  if (role === 'admin') return '/dashboard/admin';
+  if (role === 'user') return '/dashboard/user';
+  return '/dashboard/cp';
 }
 
 export async function signToken(payload: SessionPayload): Promise<string> {
@@ -21,7 +29,18 @@ export async function signToken(payload: SessionPayload): Promise<string> {
 export async function verifyToken(token: string): Promise<SessionPayload | null> {
   try {
     const { payload } = await jwtVerify(token, SECRET);
-    return payload as unknown as SessionPayload;
+    const rawRole = String(payload.role ?? '');
+    const role: UserRole =
+      rawRole === 'admin'
+        ? 'admin'
+        : rawRole === 'user' || rawRole === 'platform_admin'
+          ? 'user'
+          : 'channel_partner';
+    return {
+      userId: String(payload.userId),
+      role,
+      name: String(payload.name ?? ''),
+    };
   } catch {
     return null;
   }
@@ -41,7 +60,7 @@ export async function setSessionCookie(token: string): Promise<void> {
     secure: process.env.NODE_ENV === 'production',
     sameSite: 'lax',
     path: '/',
-    maxAge: 60 * 60 * 8, // 8 hours
+    maxAge: 60 * 60 * 8,
   });
 }
 

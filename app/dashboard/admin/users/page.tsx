@@ -1,4 +1,4 @@
-import { getSession } from '@/lib/auth';
+import { getSession, dashboardPathForRole } from '@/lib/auth';
 import { redirect } from 'next/navigation';
 import Header from '@/components/Header';
 import ChannelPartnersManager from '@/components/ChannelPartnersManager';
@@ -8,23 +8,26 @@ import type { Metadata } from 'next';
 
 export const metadata: Metadata = { title: 'Users — Dhansampatti Finance' };
 
-export default async function UsersPage() {
+export default async function AdminUsersPage() {
   const session = await getSession();
-  if (!session || (session.role !== 'admin' && session.role !== 'platform_admin')) redirect('/login');
+  if (!session) redirect('/login');
+  if (session.role !== 'admin') redirect(dashboardPathForRole(session.role));
 
   return (
     <>
-      <Header role={session.role} userName={session.name} />
+      <Header role="admin" userName={session.name} />
       <main className="page-container">
-        <div className="page-heading">
-          <BackButton href="/dashboard/admin" />
-          <div>
-            <h1 className="section-title">Users</h1>
-            <p className="page-sub">Manage platform admins and channel partners.</p>
+        <div className="page-top">
+          <div className="page-title-group">
+            <BackButton href="/dashboard/admin" />
+            <div>
+              <h1 className="page-title">Users</h1>
+              <p className="page-sub">Manage CRM users and their assigned channel partners.</p>
+            </div>
           </div>
         </div>
         <div className="card" style={{ overflow: 'hidden' }}>
-          <ChannelPartnersManager userRole={session.role} />
+          <ChannelPartnersManager actorRole="admin" roleFilter="user" />
         </div>
       </main>
       <ToastContainer />

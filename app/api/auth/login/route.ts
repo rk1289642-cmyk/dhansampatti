@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import bcrypt from 'bcryptjs';
 import sql from '@/lib/db';
-import { signToken, setSessionCookie } from '@/lib/auth';
+import { signToken, setSessionCookie, UserRole } from '@/lib/auth';
 
 export async function POST(request: NextRequest) {
   const { email, password } = await request.json();
@@ -28,7 +28,13 @@ export async function POST(request: NextRequest) {
     return Response.json({ error: 'Invalid email or password.' }, { status: 401 });
   }
 
-  const role = user.role_name === 'admin' ? 'admin' : user.role_name === 'platform_admin' ? 'platform_admin' : 'channel_partner';
+  const role: UserRole =
+    user.role_name === 'admin'
+      ? 'admin'
+      : user.role_name === 'user' || user.role_name === 'platform_admin'
+        ? 'user'
+        : 'channel_partner';
+
   const token = await signToken({ userId: user.id, role, name: user.name });
   await setSessionCookie(token);
 

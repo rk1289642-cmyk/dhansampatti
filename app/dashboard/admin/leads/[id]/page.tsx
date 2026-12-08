@@ -1,4 +1,4 @@
-import { getSession } from '@/lib/auth';
+import { getSession, dashboardPathForRole } from '@/lib/auth';
 import { redirect } from 'next/navigation';
 import Header from '@/components/Header';
 import LeadDetails from '@/components/LeadDetails';
@@ -9,15 +9,16 @@ export const metadata: Metadata = { title: 'Lead Details — Dhansampatti Financ
 
 export default async function AdminLeadDetailsPage({ params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
-  if (!session || (session.role !== 'admin' && session.role !== 'platform_admin')) redirect('/login');
+  if (!session) redirect('/login');
+  if (session.role !== 'admin') redirect(dashboardPathForRole(session.role));
 
   const { id } = await params;
 
   return (
     <>
-      <Header role={session.role as 'admin' | 'platform_admin'} userName={session.name} />
-      <main className="page-container" style={{ padding: '0 1rem' }}>
-        <LeadDetails isAdmin={true} leadId={id} />
+      <Header role="admin" userName={session.name} />
+      <main className="page-container">
+        <LeadDetails role="admin" leadId={id} />
       </main>
       <ToastContainer />
     </>

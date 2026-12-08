@@ -5,13 +5,26 @@ import './globals.css';
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter' });
 
 export const metadata: Metadata = {
-  title: 'Dhansampatti Finance',
-  description: 'Loan management portal for admins and channel partners.',
+  title: 'Dhansampatti Finance — CRM Portal',
+  description: 'Minimal loan lead and channel partner management portal.',
 };
+
+const themeScript = `
+(function() {
+  try {
+    var saved = localStorage.getItem('ds_theme');
+    var theme = saved === 'dark' || saved === 'light' ? saved : 'light';
+    document.documentElement.setAttribute('data-theme', theme);
+  } catch (e) {}
+})();
+`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={inter.variable}>
+    <html lang="en" className={inter.variable} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
       <body>{children}</body>
     </html>
   );

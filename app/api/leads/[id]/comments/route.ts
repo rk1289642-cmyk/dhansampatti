@@ -1,10 +1,11 @@
 import { NextRequest } from 'next/server';
 import sql from '@/lib/db';
 import { getSession } from '@/lib/auth';
+import { buildLeadScopeCondition } from '@/lib/scope';
 
 // GET /api/leads/[id]/comments
 export async function GET(
-  request: NextRequest,
+  _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const session = await getSession();
@@ -13,10 +14,13 @@ export async function GET(
   const { id } = await params;
 
   try {
-    const ownershipCheck =
-      session.role === 'channel_partner'
-        ? await sql`SELECT id FROM leads WHERE id = ${id} AND cp_id = ${session.userId}`
-        : await sql`SELECT id FROM leads WHERE id = ${id}`;
+    const { condition: scopeCondition } = await buildLeadScopeCondition(session);
+
+    const ownershipCheck = await sql`
+      SELECT l.id
+      FROM leads l
+      WHERE l.id = ${id} AND ${scopeCondition}
+    `;
 
     if (!ownershipCheck.length) {
       return Response.json({ error: 'Lead not found or access denied.' }, { status: 404 });
@@ -34,9 +38,10 @@ export async function GET(
     `;
 
     return Response.json({ comments: rows });
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Internal server error';
     console.error('API Error /api/leads/[id]/comments GET:', err);
-    return Response.json({ error: err.message }, { status: 500 });
+    return Response.json({ error: message }, { status: 500 });
   }
 }
 
@@ -57,10 +62,12 @@ export async function POST(
       return Response.json({ error: 'Comment text or status ID is required.' }, { status: 400 });
     }
 
-    // Begin transaction
-    const leadRows = session.role === 'channel_partner'
-      ? await sql`SELECT id, status_id FROM leads WHERE id = ${id} AND cp_id = ${session.userId}`
-      : await sql`SELECT id, status_id FROM leads WHERE id = ${id}`;
+    const { condition: scopeCondition } = await buildLeadScopeCondition(session);
+    const leadRows = await sql`
+      SELECT l.id, l.status_id
+      FROM leads l
+      WHERE l.id = ${id} AND ${scopeCondition}
+    `;
 
     if (!leadRows.length) {
       return Response.json({ error: 'Lead not found or access denied.' }, { status: 404 });
@@ -70,13 +77,13 @@ export async function POST(
     const newStatusId = status_id ? Number(status_id) : oldStatusId;
     const statusChanged = oldStatusId !== newStatusId;
 
-    if (!comment_text && !statusChanged) {
-       return Response.json({ error: 'Nothing to update.' }, { status: 400 });
+    if (!String(comment_text || '').trim() && !statusChanged) {
+      return Response.json({ error: 'Nothing to update.' }, { status: 400 });
     }
 
     const commentRows = await sql`
       INSERT INTO lead_comments (lead_id, user_id, comment_text, new_status_id)
-      VALUES (${id}, ${session.userId}, ${comment_text || ''}, ${statusChanged ? newStatusId : null})
+      VALUES (${id}, ${session.userId}, ${String(comment_text || '').trim()}, ${statusChanged ? newStatusId : null})
       RETURNING *
     `;
 
@@ -88,7 +95,6 @@ export async function POST(
       `;
     }
 
-    // Fetch full data for the newly created comment
     const newCommentId = commentRows[0].id;
     const fullComment = await sql`
       SELECT c.*,
@@ -101,8 +107,9 @@ export async function POST(
     `;
 
     return Response.json(fullComment[0], { status: 201 });
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Internal server error';
     console.error('API Error /api/leads/[id]/comments POST:', err);
-    return Response.json({ error: err.message }, { status: 500 });
+    return Response.json({ error: message }, { status: 500 });
   }
 }
