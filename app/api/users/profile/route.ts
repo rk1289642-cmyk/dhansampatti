@@ -1,7 +1,8 @@
 import { NextRequest } from 'next/server';
 import bcrypt from 'bcryptjs';
 import sql from '@/lib/db';
-import { getSession } from '@/lib/auth';
+import { getSession, signToken, setSessionCookie } from '@/lib/auth';
+import { FIELD_LIMITS, validateMaxLengths } from '@/lib/limits';
 
 export async function PATCH(request: NextRequest) {
   const session = await getSession();
@@ -18,13 +19,35 @@ export async function PATCH(request: NextRequest) {
     return Response.json({ error: 'Name and email are required.' }, { status: 400 });
   }
 
+  const lenError = validateMaxLengths([
+    { label: 'Full name', value: name, max: FIELD_LIMITS.fullName },
+    { label: 'Email', value: email, max: FIELD_LIMITS.email },
+    { label: 'Password', value: password, max: FIELD_LIMITS.passwordMax },
+    { label: 'Address', value: address, max: FIELD_LIMITS.address },
+    { label: 'Office email', value: cp_email, max: FIELD_LIMITS.email },
+    { label: 'PAN card', value: pan_card, max: FIELD_LIMITS.panCard },
+    { label: 'Mobile no.', value: mobile_no, max: FIELD_LIMITS.phone },
+    { label: 'Aadhaar no.', value: aadhar_no, max: FIELD_LIMITS.aadharNo },
+    { label: 'Bank name', value: bank_name, max: FIELD_LIMITS.bankName },
+    { label: 'Account no.', value: account_no, max: FIELD_LIMITS.accountNo },
+    { label: 'IFSC code', value: ifsc_code, max: FIELD_LIMITS.ifscCode },
+    { label: 'Office address', value: office_address, max: FIELD_LIMITS.officeAddress },
+    { label: 'PIN code', value: pin_code, max: FIELD_LIMITS.pinCode },
+  ]);
+  if (lenError) {
+    return Response.json({ error: lenError }, { status: 400 });
+  }
+
+  const cleanName = String(name).trim();
+  const cleanEmail = String(email).toLowerCase().trim();
+
   try {
     if (password) {
       const hash = await bcrypt.hash(password, 12);
       await sql`
         UPDATE users
-        SET name           = ${name},
-            email          = ${email.toLowerCase().trim()},
+        SET name           = ${cleanName},
+            email          = ${cleanEmail},
             password_hash  = ${hash},
             address        = ${address ?? null},
             gender         = ${gender ?? null},
@@ -43,8 +66,8 @@ export async function PATCH(request: NextRequest) {
     } else {
       await sql`
         UPDATE users
-        SET name           = ${name},
-            email          = ${email.toLowerCase().trim()},
+        SET name           = ${cleanName},
+            email          = ${cleanEmail},
             address        = ${address ?? null},
             gender         = ${gender ?? null},
             cp_email       = ${cp_email ?? null},
@@ -59,6 +82,16 @@ export async function PATCH(request: NextRequest) {
             pin_code       = ${pin_code ?? null}
         WHERE id = ${session.userId}
       `;
+    }
+
+    if (cleanName !== session.name) {
+      const token = await signToken({
+        userId: session.userId,
+        role: session.role,
+        name: cleanName,
+        avatarVersion: session.avatarVersion ?? null,
+      });
+      await setSessionCookie(token);
     }
 
     return Response.json({ success: true });

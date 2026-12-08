@@ -8,6 +8,8 @@ import { toast } from '@/components/ToastContainer';
 import StatusBadge from '@/components/StatusBadge';
 import BackButton from '@/components/BackButton';
 import LeadForm from '@/components/LeadForm';
+import UserAvatar from '@/components/UserAvatar';
+import { FIELD_LIMITS } from '@/lib/limits';
 import { Bank, ChannelPartner, Lead, LeadCommentItem, LeadStatus, LoanType, UserRole } from '@/components/lead-types';
 
 interface LeadDetailsProps {
@@ -17,9 +19,16 @@ interface LeadDetailsProps {
 
 export default function LeadDetails({ role, leadId }: LeadDetailsProps) {
   const router = useRouter();
-  const base = role === 'admin' ? '/dashboard/admin' : role === 'user' ? '/dashboard/user' : '/dashboard/cp';
+  const base =
+    role === 'admin'
+      ? '/dashboard/admin'
+      : role === 'user'
+        ? '/dashboard/user'
+        : role === 'sub_dsa'
+          ? '/dashboard/sub-dsa'
+          : '/dashboard/cp';
   const backLink = `${base}/leads`;
-  const canAssign = role === 'admin' || role === 'user';
+  const canAssign = role === 'admin' || role === 'user' || role === 'sub_dsa';
 
   const [lead, setLead] = useState<Lead | null>(null);
   const [comments, setComments] = useState<LeadCommentItem[]>([]);
@@ -251,7 +260,7 @@ export default function LeadDetails({ role, leadId }: LeadDetailsProps) {
         </div>
 
         {lead.remark && (
-          <div style={{ marginTop: 14, padding: '10px 12px', borderRadius: 'var(--radius)', background: 'var(--bg-subtle)', fontSize: '0.8125rem', color: 'var(--text-secondary)' }}>
+          <div className="lead-note-box">
             <strong style={{ color: 'var(--text-primary)' }}>Note:</strong> {lead.remark}
           </div>
         )}
@@ -270,9 +279,11 @@ export default function LeadDetails({ role, leadId }: LeadDetailsProps) {
           <div className="field">
             <textarea
               placeholder="Write a comment or follow-up update..."
+              maxLength={FIELD_LIMITS.comment}
               value={commentText}
               onChange={(e) => setCommentText(e.target.value)}
             />
+            <span className="char-counter">{commentText.length} / {FIELD_LIMITS.comment}</span>
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <select
@@ -299,8 +310,15 @@ export default function LeadDetails({ role, leadId }: LeadDetailsProps) {
           ) : (
             comments.map((c) => (
               <div key={c.id} className="comment-item">
-                <div className="comment-avatar">{c.user_name.charAt(0).toUpperCase()}</div>
-                <div style={{ flex: 1 }}>
+                <div className="comment-avatar">
+                  <UserAvatar
+                    userId={c.user_id}
+                    name={c.user_name}
+                    avatarVersion={c.user_avatar_v}
+                    size={32}
+                  />
+                </div>
+                <div style={{ flex: 1, minWidth: 0 }}>
                   <div className="comment-header">
                     <span className="comment-author">{c.user_name}</span>
                     {c.new_status_name && (

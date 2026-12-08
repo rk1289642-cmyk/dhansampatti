@@ -4,17 +4,19 @@ import { cookies } from 'next/headers';
 const SECRET = new TextEncoder().encode(process.env.JWT_SECRET ?? 'fallback-secret-change-me');
 const COOKIE = 'ds_session';
 
-export type UserRole = 'admin' | 'user' | 'channel_partner';
+export type UserRole = 'admin' | 'user' | 'sub_dsa' | 'channel_partner';
 
 export interface SessionPayload {
   userId: string;
   role: UserRole;
   name: string;
+  avatarVersion?: number | null;
 }
 
 export function dashboardPathForRole(role: UserRole): string {
   if (role === 'admin') return '/dashboard/admin';
   if (role === 'user') return '/dashboard/user';
+  if (role === 'sub_dsa') return '/dashboard/sub-dsa';
   return '/dashboard/cp';
 }
 
@@ -35,11 +37,14 @@ export async function verifyToken(token: string): Promise<SessionPayload | null>
         ? 'admin'
         : rawRole === 'user' || rawRole === 'platform_admin'
           ? 'user'
-          : 'channel_partner';
+          : rawRole === 'sub_dsa'
+            ? 'sub_dsa'
+            : 'channel_partner';
     return {
       userId: String(payload.userId),
       role,
       name: String(payload.name ?? ''),
+      avatarVersion: typeof payload.avatarVersion === 'number' ? payload.avatarVersion : null,
     };
   } catch {
     return null;

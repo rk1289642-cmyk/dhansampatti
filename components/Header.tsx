@@ -4,16 +4,20 @@ import { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import ThemeToggle from './ThemeToggle';
+import BrandLogo from './BrandLogo';
+import UserAvatar from './UserAvatar';
 import type { UserRole } from './lead-types';
 
 interface HeaderProps {
   role: UserRole;
   userName: string;
+  userId?: string;
+  avatarVersion?: number | null;
 }
 
 type OpenMenu = 'users' | 'leads' | 'comments' | 'profile' | null;
 
-export default function Header({ role, userName }: HeaderProps) {
+export default function Header({ role, userName, userId, avatarVersion }: HeaderProps) {
   const router = useRouter();
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -66,16 +70,36 @@ export default function Header({ role, userName }: HeaderProps) {
     router.refresh();
   }
 
-  const initials = userName
-    .split(' ')
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0])
-    .join('')
-    .toUpperCase() || 'U';
+  const base =
+    role === 'admin'
+      ? '/dashboard/admin'
+      : role === 'user'
+        ? '/dashboard/user'
+        : role === 'sub_dsa'
+          ? '/dashboard/sub-dsa'
+          : '/dashboard/cp';
 
-  const base = role === 'admin' ? '/dashboard/admin' : role === 'user' ? '/dashboard/user' : '/dashboard/cp';
-  const roleLabel = role === 'admin' ? 'Admin' : role === 'user' ? 'User' : 'Channel Partner';
+  const roleLabel =
+    role === 'admin'
+      ? 'Admin'
+      : role === 'user'
+        ? 'User'
+        : role === 'sub_dsa'
+          ? 'Sub-DSA'
+          : 'Channel Partner';
+
+  const usersItems =
+    role === 'admin'
+      ? [
+          { label: 'Users', href: '/dashboard/admin/users' },
+          { label: 'Channel Partners', href: '/dashboard/admin/channel-partners' },
+          { label: 'Sub-DSAs', href: '/dashboard/admin/sub-dsas' },
+        ]
+      : role === 'user'
+        ? [{ label: 'Channel Partners', href: '/dashboard/user/users' }]
+        : role === 'channel_partner'
+          ? [{ label: 'Users', href: '/dashboard/cp/users' }]
+          : [];
 
   const leadsItems =
     role === 'channel_partner'
@@ -100,11 +124,7 @@ export default function Header({ role, userName }: HeaderProps) {
         <div className="crm-header-inner" ref={navRef}>
           <Link href={base} className="brand-link" onClick={() => setOpenMenu(null)}>
             <div className="brand-mark">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 2L2 7l10 5 10-5-10-5z" />
-                <path d="M2 17l10 5 10-5" />
-                <path d="M2 12l10 5 10-5" />
-              </svg>
+              <BrandLogo size={18} />
             </div>
             <span className="brand-name">Dhansampatti</span>
             <span className="brand-tag">{roleLabel}</span>
@@ -112,7 +132,7 @@ export default function Header({ role, userName }: HeaderProps) {
 
           <div className="header-right">
             <nav className="desktop-nav">
-              {role === 'admin' && (
+              {usersItems.length > 0 && (
                 <div className="nav-item-wrap">
                   <button
                     type="button"
@@ -124,17 +144,14 @@ export default function Header({ role, userName }: HeaderProps) {
                   </button>
                   {openMenu === 'users' && (
                     <div className="dropdown-menu left">
-                      <Link href="/dashboard/admin/users" className="dropdown-item" onClick={() => setOpenMenu(null)}>Users</Link>
-                      <Link href="/dashboard/admin/channel-partners" className="dropdown-item" onClick={() => setOpenMenu(null)}>Channel Partners</Link>
+                      {usersItems.map((item) => (
+                        <Link key={item.href} href={item.href} className="dropdown-item" onClick={() => setOpenMenu(null)}>
+                          {item.label}
+                        </Link>
+                      ))}
                     </div>
                   )}
                 </div>
-              )}
-
-              {role === 'user' && (
-                <Link href="/dashboard/user/users" className="nav-btn" onClick={() => setOpenMenu(null)}>
-                  Users
-                </Link>
               )}
 
               <div className="nav-item-wrap">
@@ -187,7 +204,7 @@ export default function Header({ role, userName }: HeaderProps) {
                 onClick={() => setOpenMenu((m) => (m === 'profile' ? null : 'profile'))}
                 aria-label="Profile menu"
               >
-                {initials}
+                <UserAvatar userId={userId} name={userName} avatarVersion={avatarVersion} size={32} />
               </button>
               {openMenu === 'profile' && (
                 <div className="dropdown-menu">
@@ -228,9 +245,14 @@ export default function Header({ role, userName }: HeaderProps) {
         <div className="drawer-overlay" onClick={() => setDrawerOpen(false)}>
           <nav className="drawer-panel" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-header">
-              <div>
-                <div style={{ fontWeight: 700, fontSize: '0.875rem' }}>{userName}</div>
-                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{roleLabel}</div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div className="avatar-btn" style={{ cursor: 'default' }}>
+                  <UserAvatar userId={userId} name={userName} avatarVersion={avatarVersion} size={32} />
+                </div>
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: '0.875rem' }}>{userName}</div>
+                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{roleLabel}</div>
+                </div>
               </div>
               <button type="button" className="modal-close" onClick={() => setDrawerOpen(false)} aria-label="Close">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
@@ -239,18 +261,14 @@ export default function Header({ role, userName }: HeaderProps) {
             <div className="drawer-links">
               <Link href={base} className="drawer-link" onClick={() => setDrawerOpen(false)}>Dashboard</Link>
 
-              {role === 'admin' && (
+              {usersItems.length > 0 && (
                 <>
                   <div className="drawer-section">Users</div>
-                  <Link href="/dashboard/admin/users" className="drawer-link" onClick={() => setDrawerOpen(false)}>Users</Link>
-                  <Link href="/dashboard/admin/channel-partners" className="drawer-link" onClick={() => setDrawerOpen(false)}>Channel Partners</Link>
-                </>
-              )}
-
-              {role === 'user' && (
-                <>
-                  <div className="drawer-section">Users</div>
-                  <Link href="/dashboard/user/users" className="drawer-link" onClick={() => setDrawerOpen(false)}>Assigned Channel Partners</Link>
+                  {usersItems.map((item) => (
+                    <Link key={item.href} href={item.href} className="drawer-link" onClick={() => setDrawerOpen(false)}>
+                      {item.label}
+                    </Link>
+                  ))}
                 </>
               )}
 

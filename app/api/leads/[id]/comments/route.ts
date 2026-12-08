@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import sql from '@/lib/db';
 import { getSession } from '@/lib/auth';
 import { buildLeadScopeCondition } from '@/lib/scope';
+import { FIELD_LIMITS, validateMaxLengths } from '@/lib/limits';
 
 // GET /api/leads/[id]/comments
 export async function GET(
@@ -27,8 +28,12 @@ export async function GET(
     }
 
     const rows = await sql`
-      SELECT c.*,
+      SELECT c.id, c.lead_id, c.user_id, c.comment_text, c.new_status_id, c.created_at,
              u.name AS user_name,
+             CASE WHEN u.avatar_updated_at IS NOT NULL
+               THEN FLOOR(EXTRACT(EPOCH FROM u.avatar_updated_at) * 1000)::bigint
+               ELSE NULL
+             END AS user_avatar_v,
              ns.lead_status AS new_status_name
       FROM lead_comments c
       JOIN users u ON u.id = c.user_id
@@ -37,7 +42,12 @@ export async function GET(
       ORDER BY c.created_at DESC
     `;
 
-    return Response.json({ comments: rows });
+    return Response.json({
+      comments: rows.map((r) => ({
+        ...r,
+        user_avatar_v: r.user_avatar_v ? Number(r.user_avatar_v) : null,
+      })),
+    });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Internal server error';
     console.error('API Error /api/leads/[id]/comments GET:', err);
@@ -60,6 +70,13 @@ export async function POST(
 
     if (!comment_text && !status_id) {
       return Response.json({ error: 'Comment text or status ID is required.' }, { status: 400 });
+    }
+
+    const lenError = validateMaxLengths([
+      { label: 'Comment', value: comment_text, max: FIELD_LIMITS.comment },
+    ]);
+    if (lenError) {
+      return Response.json({ error: lenError }, { status: 400 });
     }
 
     const { condition: scopeCondition } = await buildLeadScopeCondition(session);
@@ -97,8 +114,12 @@ export async function POST(
 
     const newCommentId = commentRows[0].id;
     const fullComment = await sql`
-      SELECT c.*,
+      SELECT c.id, c.lead_id, c.user_id, c.comment_text, c.new_status_id, c.created_at,
              u.name AS user_name,
+             CASE WHEN u.avatar_updated_at IS NOT NULL
+               THEN FLOOR(EXTRACT(EPOCH FROM u.avatar_updated_at) * 1000)::bigint
+               ELSE NULL
+             END AS user_avatar_v,
              ns.lead_status AS new_status_name
       FROM lead_comments c
       JOIN users u ON u.id = c.user_id
@@ -106,7 +127,11 @@ export async function POST(
       WHERE c.id = ${newCommentId}
     `;
 
-    return Response.json(fullComment[0], { status: 201 });
+    const row = fullComment[0];
+    return Response.json(
+      { ...row, user_avatar_v: row?.user_avatar_v ? Number(row.user_avatar_v) : null },
+      { status: 201 }
+    );
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Internal server error';
     console.error('API Error /api/leads/[id]/comments POST:', err);

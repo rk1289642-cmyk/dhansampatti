@@ -23,7 +23,7 @@ export async function GET() {
     });
   }
 
-  if (session.role === 'user') {
+  if (session.role === 'user' || session.role === 'sub_dsa') {
     const { condition, assignedCpIds } = await buildLeadScopeCondition(session);
     const [leads, sanctioned, disbursed] = await Promise.all([
       sql`SELECT COUNT(*) AS count FROM leads l WHERE ${condition}`,

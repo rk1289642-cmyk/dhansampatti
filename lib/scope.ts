@@ -1,15 +1,21 @@
 import sql from '@/lib/db';
 import type { SessionPayload } from '@/lib/auth';
 
-/** Fetch the current assigned_cp_ids array for a user from the database. */
+/** Fetch the current assigned_cp_ids array for a user (or single parent_cp_id for sub_dsa). */
 export async function getUserAssignedCpIds(userId: string): Promise<string[]> {
   const rows = await sql`
-    SELECT assigned_cp_ids
-    FROM users
-    WHERE id = ${userId}
+    SELECT u.assigned_cp_ids, u.parent_cp_id, r.role_name
+    FROM users u
+    JOIN roles r ON r.id = u.role_id
+    WHERE u.id = ${userId}
     LIMIT 1
   `;
-  const ids = rows[0]?.assigned_cp_ids;
+  const row = rows[0];
+  if (!row) return [];
+  if (row.role_name === 'sub_dsa') {
+    return row.parent_cp_id ? [String(row.parent_cp_id)] : [];
+  }
+  const ids = row.assigned_cp_ids;
   return Array.isArray(ids) ? ids.map(String) : [];
 }
 
@@ -18,7 +24,7 @@ export async function buildLeadScopeCondition(session: SessionPayload) {
   if (session.role === 'admin') {
     return { condition: sql`TRUE`, assignedCpIds: [] as string[] };
   }
-  if (session.role === 'user') {
+  if (session.role === 'user' || session.role === 'sub_dsa') {
     const assignedCpIds = await getUserAssignedCpIds(session.userId);
     const condition = sql`(
       (l.cp_id IS NOT NULL AND l.cp_id = ANY(${assignedCpIds}::uuid[]))

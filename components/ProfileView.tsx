@@ -1,6 +1,8 @@
 import Header from '@/components/Header';
 import BackButton from '@/components/BackButton';
 import EditProfile from '@/components/EditProfile';
+import UserAvatar from '@/components/UserAvatar';
+import AvatarUploader from '@/components/AvatarUploader';
 import type { UserRole } from '@/components/lead-types';
 
 interface ProfileUser {
@@ -16,21 +18,28 @@ interface ProfileUser {
   ifsc_code: string | null;
   office_address: string | null;
   pin_code: string | null;
+  avatar_v: number | null;
   created_at: string;
 }
 
 export default function ProfileView({ role, user }: { role: UserRole; user: ProfileUser }) {
-  const base = role === 'admin' ? '/dashboard/admin' : role === 'user' ? '/dashboard/user' : '/dashboard/cp';
-  const roleLabel = role === 'admin' ? 'Admin' : role === 'user' ? 'User' : 'Channel Partner';
+  const base =
+    role === 'admin'
+      ? '/dashboard/admin'
+      : role === 'user'
+        ? '/dashboard/user'
+        : role === 'sub_dsa'
+          ? '/dashboard/sub-dsa'
+          : '/dashboard/cp';
 
-  const initials =
-    user.name
-      .split(' ')
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((w) => w[0])
-      .join('')
-      .toUpperCase() || 'U';
+  const roleLabel =
+    role === 'admin'
+      ? 'Admin'
+      : role === 'user'
+        ? 'User'
+        : role === 'sub_dsa'
+          ? 'Sub-DSA'
+          : 'Channel Partner';
 
   const rows: Array<{ label: string; value: string }> = [
     { label: 'Full Name', value: user.name },
@@ -47,26 +56,29 @@ export default function ProfileView({ role, user }: { role: UserRole; user: Prof
 
   return (
     <>
-      <Header role={role} userName={user.name} />
+      <Header role={role} userName={user.name} userId={user.id} avatarVersion={user.avatar_v} />
       <main className="page-container">
         <div className="page-top">
           <div className="page-title-group">
             <BackButton href={base} />
             <div>
               <h1 className="page-title">Profile</h1>
-              <p className="page-sub">Account details and password settings.</p>
+              <p className="page-sub">Account details, profile picture, and password settings.</p>
             </div>
           </div>
         </div>
 
         <div className="profile-layout">
           <div className="card profile-avatar-card">
-            <div className="profile-initials">{initials}</div>
-            <div style={{ fontWeight: 700, fontSize: '0.9375rem' }}>{user.name}</div>
+            <div className="profile-initials">
+              <UserAvatar userId={user.id} name={user.name} avatarVersion={user.avatar_v} size={76} />
+            </div>
+            <div style={{ fontWeight: 700, fontSize: '0.9375rem', overflowWrap: 'anywhere' }}>{user.name}</div>
             <span className="badge badge-blue">{roleLabel}</span>
             <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
               Joined {new Date(user.created_at).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}
             </div>
+            <AvatarUploader hasAvatar={Boolean(user.avatar_v)} />
           </div>
 
           <div className="card" style={{ overflow: 'hidden' }}>

@@ -24,7 +24,7 @@ export default async function AdminAllCommentsPage({
 
   return (
     <>
-      <Header role="admin" userName={session.name} />
+      <Header role="admin" userName={session.name} userId={session.userId} avatarVersion={session.avatarVersion ?? null} />
       <main className="page-container">
         <div className="page-top">
           <div className="page-title-group">

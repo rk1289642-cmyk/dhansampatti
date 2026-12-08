@@ -18,7 +18,7 @@ export default async function CPMyCommentsPage() {
 
   return (
     <>
-      <Header role="channel_partner" userName={session.name} />
+      <Header role="channel_partner" userName={session.name} userId={session.userId} avatarVersion={session.avatarVersion ?? null} />
       <main className="page-container">
         <div className="page-top">
           <div className="page-title-group">

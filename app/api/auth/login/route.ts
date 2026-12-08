@@ -11,7 +11,7 @@ export async function POST(request: NextRequest) {
   }
 
   const rows = await sql`
-    SELECT u.id, u.name, u.email, u.password_hash, r.role_name
+    SELECT u.id, u.name, u.email, u.password_hash, u.avatar_updated_at, r.role_name
     FROM users u
     JOIN roles r ON r.id = u.role_id
     WHERE u.email = ${email.toLowerCase().trim()}
@@ -33,9 +33,15 @@ export async function POST(request: NextRequest) {
       ? 'admin'
       : user.role_name === 'user' || user.role_name === 'platform_admin'
         ? 'user'
-        : 'channel_partner';
+        : user.role_name === 'sub_dsa'
+          ? 'sub_dsa'
+          : 'channel_partner';
 
-  const token = await signToken({ userId: user.id, role, name: user.name });
+  const avatarVersion = user.avatar_updated_at
+    ? new Date(String(user.avatar_updated_at)).getTime()
+    : null;
+
+  const token = await signToken({ userId: user.id, role, name: user.name, avatarVersion });
   await setSessionCookie(token);
 
   return Response.json({ role, name: user.name });

@@ -15,7 +15,7 @@ export default async function UserLeadsPage() {
 
   return (
     <>
-      <Header role="user" userName={session.name} />
+      <Header role="user" userName={session.name} userId={session.userId} avatarVersion={session.avatarVersion ?? null} />
       <main className="page-container">
         <div className="page-top">
           <div className="page-title-group">

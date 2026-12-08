@@ -16,7 +16,7 @@ export default async function CPLeadDetailsPage({ params }: { params: Promise<{ 
 
   return (
     <>
-      <Header role="channel_partner" userName={session.name} />
+      <Header role="channel_partner" userName={session.name} userId={session.userId} avatarVersion={session.avatarVersion ?? null} />
       <main className="page-container">
         <LeadDetails role="channel_partner" leadId={id} />
       </main>

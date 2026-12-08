@@ -32,7 +32,7 @@ export default async function CPDashboard() {
 
   return (
     <>
-      <Header role="channel_partner" userName={session.name} />
+      <Header role="channel_partner" userName={session.name} userId={session.userId} avatarVersion={session.avatarVersion ?? null} />
       <main className="page-container">
         <DashboardWorkspace role="channel_partner" initialStats={stats} />
       </main>

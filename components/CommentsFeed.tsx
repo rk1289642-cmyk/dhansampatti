@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import UserAvatar from '@/components/UserAvatar';
 import { LeadCommentItem, LeadStatus, UserRole } from './lead-types';
 
 interface CommentsFeedProps {
@@ -17,7 +18,14 @@ export default function CommentsFeed({ role, comments, showStatusFilter = false 
   const currentStatus = searchParams.get('status_id') ?? '';
   const [statuses, setStatuses] = useState<LeadStatus[]>([]);
 
-  const base = role === 'admin' ? '/dashboard/admin' : role === 'user' ? '/dashboard/user' : '/dashboard/cp';
+  const base =
+    role === 'admin'
+      ? '/dashboard/admin'
+      : role === 'user'
+        ? '/dashboard/user'
+        : role === 'sub_dsa'
+          ? '/dashboard/sub-dsa'
+          : '/dashboard/cp';
 
   useEffect(() => {
     if (!showStatusFilter) return;
@@ -67,8 +75,15 @@ export default function CommentsFeed({ role, comments, showStatusFilter = false 
           <div className="comment-list">
             {comments.map((c) => (
               <div key={c.id} className="comment-item">
-                <div className="comment-avatar">{c.user_name.charAt(0).toUpperCase()}</div>
-                <div style={{ flex: 1 }}>
+                <div className="comment-avatar">
+                  <UserAvatar
+                    userId={c.user_id}
+                    name={c.user_name}
+                    avatarVersion={c.user_avatar_v}
+                    size={32}
+                  />
+                </div>
+                <div style={{ flex: 1, minWidth: 0 }}>
                   <div className="comment-header">
                     <span className="comment-author">{c.user_name}</span>
                     {c.lead_name && (

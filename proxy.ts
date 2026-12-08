@@ -22,6 +22,9 @@ export async function proxy(request: NextRequest) {
   if (pathname.startsWith('/dashboard/user') && session.role !== 'user') {
     return NextResponse.redirect(new URL(dashboardPathForRole(session.role), request.url));
   }
+  if (pathname.startsWith('/dashboard/sub-dsa') && session.role !== 'sub_dsa') {
+    return NextResponse.redirect(new URL(dashboardPathForRole(session.role), request.url));
+  }
   if (pathname.startsWith('/dashboard/cp') && session.role !== 'channel_partner') {
     return NextResponse.redirect(new URL(dashboardPathForRole(session.role), request.url));
   }

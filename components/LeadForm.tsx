@@ -2,6 +2,7 @@
 
 import React, { useState, FormEvent } from 'react';
 import { toast } from '@/components/ToastContainer';
+import { FIELD_LIMITS } from '@/lib/limits';
 import { Bank, Lead, LoanType, LeadStatus, ChannelPartner, UserRole } from './lead-types';
 
 const PROPERTY_ONLY  = new Set(['Legal & Technical', 'Transaction', 'PDD Clearance']);
@@ -54,7 +55,7 @@ export default function LeadForm({
   onClose,
 }: LeadFormProps) {
   const isEdit = Boolean(initial?.id);
-  const canAssignCp = role === 'admin' || role === 'user';
+  const canAssignCp = role === 'admin' || role === 'user' || role === 'sub_dsa';
 
   const defaultStatus = statuses.find((s) => s.stage_order === 1) || statuses[0];
 
@@ -212,7 +213,7 @@ export default function LeadForm({
       <div className="form-grid">
         <div className="field">
           <label htmlFor="lf-fullname">Full Name <span className="req">*</span></label>
-          <input id="lf-fullname" type="text" placeholder="Rajesh Kumar" value={fullName} onChange={(e) => setFullName(e.target.value)} required />
+          <input id="lf-fullname" type="text" maxLength={FIELD_LIMITS.fullName} placeholder="Rajesh Kumar" value={fullName} onChange={(e) => setFullName(e.target.value)} required />
         </div>
         <div className="field">
           <label htmlFor="lf-phone">Phone <span className="req">*</span></label>
@@ -251,7 +252,7 @@ export default function LeadForm({
         </div>
         <div className="field">
           <label htmlFor="lf-location">Location</label>
-          <input id="lf-location" type="text" placeholder="Mumbai, Maharashtra" value={location} onChange={(e) => setLocation(e.target.value)} />
+          <input id="lf-location" type="text" maxLength={FIELD_LIMITS.location} placeholder="Mumbai, Maharashtra" value={location} onChange={(e) => setLocation(e.target.value)} />
         </div>
 
         <div className="field">
@@ -302,7 +303,7 @@ export default function LeadForm({
 
         <div className="field">
           <label htmlFor="lf-company">Company / Employer</label>
-          <input id="lf-company" type="text" placeholder="ABC Pvt Ltd" value={company} onChange={(e) => setCompany(e.target.value)} />
+          <input id="lf-company" type="text" maxLength={FIELD_LIMITS.company} placeholder="ABC Pvt Ltd" value={company} onChange={(e) => setCompany(e.target.value)} />
         </div>
         <div className="field">
           <label htmlFor="lf-scheduled">Scheduled Follow-up</label>
@@ -353,7 +354,7 @@ export default function LeadForm({
         {showLoanNumber && (
           <div className={`field${!canAssignCp ? ' col-span-2' : ''}`}>
             <label htmlFor="lf-loan-num">Loan Number <span className="opt">(optional)</span></label>
-            <input id="lf-loan-num" type="text" placeholder="LN-00123" value={loanNumber} onChange={(e) => setLoanNumber(e.target.value)} />
+            <input id="lf-loan-num" type="text" maxLength={FIELD_LIMITS.loanNumber} placeholder="LN-00123" value={loanNumber} onChange={(e) => setLoanNumber(e.target.value)} />
           </div>
         )}
 
@@ -384,7 +385,8 @@ export default function LeadForm({
 
         <div className="field col-span-2">
           <label htmlFor="lf-remark">Remark / Note <span className="opt">(optional)</span></label>
-          <input id="lf-remark" type="text" placeholder="Additional context or follow-up note" value={remark} onChange={(e) => setRemark(e.target.value)} />
+          <input id="lf-remark" type="text" maxLength={FIELD_LIMITS.remark} placeholder="Additional context or follow-up note" value={remark} onChange={(e) => setRemark(e.target.value)} />
+          <span className="char-counter">{remark.length} / {FIELD_LIMITS.remark}</span>
         </div>
       </div>
 

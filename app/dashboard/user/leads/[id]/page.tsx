@@ -16,7 +16,7 @@ export default async function UserLeadDetailsPage({ params }: { params: Promise<
 
   return (
     <>
-      <Header role="user" userName={session.name} />
+      <Header role="user" userName={session.name} userId={session.userId} avatarVersion={session.avatarVersion ?? null} />
       <main className="page-container">
         <LeadDetails role="user" leadId={id} />
       </main>

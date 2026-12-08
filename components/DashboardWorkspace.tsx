@@ -18,7 +18,7 @@ interface DashboardWorkspaceProps {
   initialStats: Stats;
 }
 
-type ActiveTab = 'lead' | 'cp' | 'user';
+type ActiveTab = 'lead' | 'cp' | 'user' | 'sub_dsa';
 
 export default function DashboardWorkspace({ role, initialStats }: DashboardWorkspaceProps) {
   const [stats, setStats] = useState<Stats>(initialStats);
@@ -34,7 +34,7 @@ export default function DashboardWorkspace({ role, initialStats }: DashboardWork
     let cancelled = false;
     Promise.all([
       fetch('/api/meta').then((r) => r.json()),
-      role === 'admin' || role === 'user'
+      role === 'admin' || role === 'user' || role === 'sub_dsa'
         ? fetch('/api/users/channel-partners?role=channel_partner').then((r) => r.json())
         : Promise.resolve([]),
     ])
@@ -71,10 +71,41 @@ export default function DashboardWorkspace({ role, initialStats }: DashboardWork
         ]
       : [
           { label: 'Total Leads', value: stats.totalLeads, tone: '' },
-          { label: role === 'user' ? 'Assigned Partners' : 'Channel Partners', value: stats.totalCPs ?? 0, tone: 'purple' },
+          {
+            label:
+              role === 'user'
+                ? 'Assigned Partners'
+                : role === 'sub_dsa'
+                  ? 'Channel Partner'
+                  : 'Channel Partners',
+            value: stats.totalCPs ?? 0,
+            tone: 'purple',
+          },
           { label: 'Sanctioned', value: stats.totalSanctioned, tone: 'green' },
           { label: 'Disbursed', value: stats.totalDisbursed, tone: 'amber' },
         ];
+
+  const workspaceTitle =
+    activeTab === 'lead'
+      ? 'Add Lead'
+      : activeTab === 'cp'
+        ? 'Add Channel Partner'
+        : activeTab === 'sub_dsa'
+          ? role === 'channel_partner'
+            ? 'Add User'
+            : 'Add Sub-DSA'
+          : 'Add User';
+
+  const workspaceSub =
+    activeTab === 'lead'
+      ? 'Create a new loan lead directly from your dashboard.'
+      : activeTab === 'cp'
+        ? 'Onboard a new channel partner with KYC and bank details.'
+        : activeTab === 'sub_dsa'
+          ? role === 'channel_partner'
+            ? 'Create a user working under your channel partner account.'
+            : 'Create a Sub-DSA assigned to one channel partner.'
+          : 'Create a user and assign channel partners.';
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
@@ -101,22 +132,14 @@ export default function DashboardWorkspace({ role, initialStats }: DashboardWork
         <div className="workspace-header">
           <div>
             <h2 className="page-title" style={{ fontSize: '0.9375rem' }}>
-              {activeTab === 'lead'
-                ? 'Add Lead'
-                : activeTab === 'cp'
-                  ? 'Add Channel Partner'
-                  : 'Add User'}
+              {workspaceTitle}
             </h2>
             <p className="page-sub" style={{ fontSize: '0.75rem' }}>
-              {activeTab === 'lead'
-                ? 'Create a new loan lead directly from your dashboard.'
-                : activeTab === 'cp'
-                  ? 'Onboard a new channel partner with KYC and bank details.'
-                  : 'Create a user and assign channel partners.'}
+              {workspaceSub}
             </p>
           </div>
 
-          {role !== 'channel_partner' && (
+          {role !== 'sub_dsa' && (
             <div className="segmented-tabs" role="tablist">
               <button
                 type="button"
@@ -127,22 +150,46 @@ export default function DashboardWorkspace({ role, initialStats }: DashboardWork
               >
                 + Add Lead
               </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'cp'}
-                className={`seg-tab${activeTab === 'cp' ? ' active' : ''}`}
-                onClick={() => setActiveTab('cp')}
-              >
-                + Add Channel Partner
-              </button>
-              {role === 'admin' && (
+              {(role === 'admin' || role === 'user') && (
                 <button
                   type="button"
                   role="tab"
-                  aria-selected={activeTab === 'user'}
-                  className={`seg-tab${activeTab === 'user' ? ' active' : ''}`}
-                  onClick={() => setActiveTab('user')}
+                  aria-selected={activeTab === 'cp'}
+                  className={`seg-tab${activeTab === 'cp' ? ' active' : ''}`}
+                  onClick={() => setActiveTab('cp')}
+                >
+                  + Add Channel Partner
+                </button>
+              )}
+              {role === 'admin' && (
+                <>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === 'user'}
+                    className={`seg-tab${activeTab === 'user' ? ' active' : ''}`}
+                    onClick={() => setActiveTab('user')}
+                  >
+                    + Add User
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === 'sub_dsa'}
+                    className={`seg-tab${activeTab === 'sub_dsa' ? ' active' : ''}`}
+                    onClick={() => setActiveTab('sub_dsa')}
+                  >
+                    + Add Sub-DSA
+                  </button>
+                </>
+              )}
+              {role === 'channel_partner' && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'sub_dsa'}
+                  className={`seg-tab${activeTab === 'sub_dsa' ? ' active' : ''}`}
+                  onClick={() => setActiveTab('sub_dsa')}
                 >
                   + Add User
                 </button>
@@ -176,6 +223,16 @@ export default function DashboardWorkspace({ role, initialStats }: DashboardWork
             <UserForm
               actorRole="admin"
               fixedRole="user"
+              banks={banks}
+              allChannelPartners={channelPartners}
+              onSuccess={handleSuccess}
+            />
+          )}
+
+          {activeTab === 'sub_dsa' && (role === 'admin' || role === 'channel_partner') && (
+            <UserForm
+              actorRole={role}
+              fixedRole="sub_dsa"
               banks={banks}
               allChannelPartners={channelPartners}
               onSuccess={handleSuccess}

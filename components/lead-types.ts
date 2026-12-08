@@ -1,4 +1,4 @@
-export type UserRole = 'admin' | 'user' | 'channel_partner';
+export type UserRole = 'admin' | 'user' | 'sub_dsa' | 'channel_partner';
 
 export interface Bank           { id: number; bank_name: string; }
 export interface LoanType       { id: number; loan_type: string; }
@@ -23,6 +23,8 @@ export interface ManagedUser {
   office_address: string | null;
   pin_code: string | null;
   assigned_cp_ids?: string[];
+  parent_cp_id?: string | null;
+  parent_cp_name?: string | null;
   lead_count: string;
   created_at: string;
 }
@@ -64,6 +66,7 @@ export interface LeadCommentItem {
   lead_id: string;
   user_id?: string;
   user_name: string;
+  user_avatar_v?: number | null;
   lead_name?: string;
   comment_text: string;
   new_status_name?: string | null;

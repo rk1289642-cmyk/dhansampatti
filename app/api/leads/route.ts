@@ -3,6 +3,7 @@ import sql from '@/lib/db';
 import { getSession } from '@/lib/auth';
 import { getUserAssignedCpIds } from '@/lib/scope';
 import { parseLeadFilters, buildLeadWhereFragments } from '@/lib/leads-query';
+import { FIELD_LIMITS, validateMaxLengths } from '@/lib/limits';
 
 // GET /api/leads?search=&status_id=&loan_type_id=&cp_id=&date_from=&date_to=&scope=&scheduled=&page=1&per_page=20
 export async function GET(request: NextRequest) {
@@ -107,10 +108,23 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const lenError = validateMaxLengths([
+    { label: 'Full name', value: full_name, max: FIELD_LIMITS.fullName },
+    { label: 'Phone', value: phone, max: FIELD_LIMITS.phone },
+    { label: 'Loan number', value: loan_number, max: FIELD_LIMITS.loanNumber },
+    { label: 'Bank name', value: bank_name, max: FIELD_LIMITS.bankName },
+    { label: 'Remark', value: remark, max: FIELD_LIMITS.remark },
+    { label: 'Company', value: company, max: FIELD_LIMITS.company },
+    { label: 'Location', value: location, max: FIELD_LIMITS.location },
+  ]);
+  if (lenError) {
+    return Response.json({ error: lenError }, { status: 400 });
+  }
+
   let effectiveCpId: string | null = null;
   if (session.role === 'channel_partner') {
     effectiveCpId = session.userId;
-  } else if (session.role === 'user') {
+  } else if (session.role === 'user' || session.role === 'sub_dsa') {
     const requestedCpId = cp_id ? String(cp_id).trim() : '';
     if (requestedCpId && requestedCpId !== 'self') {
       const assignedCpIds = await getUserAssignedCpIds(session.userId);

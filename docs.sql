@@ -6,16 +6,17 @@
 --    3. docs_sql/migration_2026_08_14_comments.sql (lead_comments timeline)
 --    4. docs_sql/migration_add_platform_admin.sql (superseded by 'user' role)
 --    5. docs_sql/migration_2026_12_08_user_role_banks.sql ('user' role, assigned_cp_ids, nullable cp_id, scheduled_at, banks)
+--    6. docs_sql/migration_2026_12_09_subdsa_avatar.sql ('sub_dsa' role, parent_cp_id, avatar_data BLOB)
 --  Idempotent: safe to run on fresh or existing databases.
 -- ============================================================
 
 -- ── 1. Roles ─────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS roles (
   id         SERIAL PRIMARY KEY,
-  role_name  VARCHAR(50) NOT NULL UNIQUE   -- 'admin' | 'user' | 'channel_partner'
+  role_name  VARCHAR(50) NOT NULL UNIQUE   -- 'admin' | 'user' | 'sub_dsa' | 'channel_partner'
 );
 
-INSERT INTO roles (role_name) VALUES ('admin'), ('user'), ('channel_partner')
+INSERT INTO roles (role_name) VALUES ('admin'), ('user'), ('sub_dsa'), ('channel_partner')
   ON CONFLICT DO NOTHING;
 
 -- ── 2. Users ─────────────────────────────────────────────────
@@ -38,6 +39,9 @@ CREATE TABLE IF NOT EXISTS users (
   office_address  TEXT,                                -- Full office address
   pin_code        VARCHAR(6),                          -- 6-digit PIN code
   assigned_cp_ids UUID[]              NOT NULL DEFAULT '{}', -- Assigned Channel Partner IDs (only populated for 'user' role)
+  parent_cp_id    UUID                REFERENCES users(id) ON DELETE RESTRICT, -- Parent Channel Partner (for 'sub_dsa' role)
+  avatar_data     BYTEA,                                   -- 128x128 JPEG profile picture (<= 30 KB)
+  avatar_updated_at TIMESTAMPTZ,
   created_at      TIMESTAMPTZ         NOT NULL DEFAULT NOW()
 );
 
@@ -51,6 +55,9 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS ifsc_code       VARCHAR(11);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS office_address  TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS pin_code        VARCHAR(6);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS assigned_cp_ids UUID[] NOT NULL DEFAULT '{}';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS parent_cp_id    UUID REFERENCES users(id) ON DELETE RESTRICT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_data     BYTEA;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_updated_at TIMESTAMPTZ;
 
 -- Migrate any legacy platform_admin rows to 'user'
 UPDATE users
@@ -423,6 +430,7 @@ CREATE INDEX IF NOT EXISTS idx_leads_full_name          ON leads USING gin(to_ts
 CREATE INDEX IF NOT EXISTS idx_users_role_id            ON users (role_id);
 CREATE INDEX IF NOT EXISTS idx_users_email              ON users (email);
 CREATE INDEX IF NOT EXISTS idx_users_assigned_cp_ids    ON users USING gin (assigned_cp_ids);
+CREATE INDEX IF NOT EXISTS idx_users_parent_cp_id       ON users (parent_cp_id) WHERE parent_cp_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_lead_comments_lead_id    ON lead_comments (lead_id);
 CREATE INDEX IF NOT EXISTS idx_lead_comments_created_at ON lead_comments (created_at DESC);
 

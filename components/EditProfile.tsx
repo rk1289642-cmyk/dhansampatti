@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Modal from '@/components/Modal';
 import { toast } from '@/components/ToastContainer';
+import { FIELD_LIMITS } from '@/lib/limits';
 
 interface ProfileUser {
   name: string;
@@ -75,19 +76,19 @@ export default function EditProfile({ user, isCp }: { user: ProfileUser; isCp?: 
           <div className="form-grid">
             <div className="field">
               <label>Full Name <span className="req">*</span></label>
-              <input type="text" value={name} onChange={(e) => setName(e.target.value)} required />
+              <input type="text" maxLength={FIELD_LIMITS.fullName} value={name} onChange={(e) => setName(e.target.value)} required />
             </div>
             <div className="field">
               <label>Login Email <span className="req">*</span></label>
-              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+              <input type="email" maxLength={FIELD_LIMITS.email} value={email} onChange={(e) => setEmail(e.target.value)} required />
             </div>
             <div className="field">
               <label>New Password <span className="opt">(optional)</span></label>
-              <input type="password" placeholder="Leave blank to keep current" value={password} onChange={(e) => setPassword(e.target.value)} />
+              <input type="password" maxLength={FIELD_LIMITS.passwordMax} placeholder="Leave blank to keep current" value={password} onChange={(e) => setPassword(e.target.value)} />
             </div>
             <div className="field">
               <label>Mobile No.</label>
-              <input type="tel" maxLength={10} value={mobileNo} onChange={(e) => setMobileNo(e.target.value.replace(/\D/g, ''))} />
+              <input type="tel" maxLength={FIELD_LIMITS.phone} value={mobileNo} onChange={(e) => setMobileNo(e.target.value.replace(/\D/g, ''))} />
             </div>
             <div className="field">
               <label>Gender</label>
@@ -100,17 +101,17 @@ export default function EditProfile({ user, isCp }: { user: ProfileUser; isCp?: 
             </div>
             <div className="field">
               <label>PAN Card</label>
-              <input type="text" maxLength={10} value={panCard} onChange={(e) => setPanCard(e.target.value.toUpperCase())} />
+              <input type="text" maxLength={FIELD_LIMITS.panCard} value={panCard} onChange={(e) => setPanCard(e.target.value.toUpperCase())} />
             </div>
             {isCp && (
               <div className="field">
                 <label>Office Email</label>
-                <input type="email" value={cpEmail} onChange={(e) => setCpEmail(e.target.value)} />
+                <input type="email" maxLength={FIELD_LIMITS.email} value={cpEmail} onChange={(e) => setCpEmail(e.target.value)} />
               </div>
             )}
             <div className={`field${!isCp ? ' col-span-2' : ''}`}>
               <label>Address</label>
-              <input type="text" value={address} onChange={(e) => setAddress(e.target.value)} />
+              <input type="text" maxLength={FIELD_LIMITS.address} value={address} onChange={(e) => setAddress(e.target.value)} />
             </div>
           </div>
 

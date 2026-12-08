@@ -7,8 +7,8 @@ import UserForm from './UserForm';
 import { Bank, ChannelPartner, ManagedUser } from './lead-types';
 
 interface ChannelPartnersManagerProps {
-  actorRole: 'admin' | 'user';
-  roleFilter?: 'user' | 'channel_partner';
+  actorRole: 'admin' | 'user' | 'channel_partner';
+  roleFilter?: 'user' | 'channel_partner' | 'sub_dsa';
 }
 
 export default function ChannelPartnersManager({
@@ -77,7 +77,16 @@ export default function ChannelPartnersManager({
   }
 
   const isUserView = roleFilter === 'user';
-  const addLabel = isUserView ? '+ Add User' : '+ Add Channel Partner';
+  const isSubDsaView = roleFilter === 'sub_dsa';
+  const entityLabel =
+    actorRole === 'channel_partner'
+      ? 'User'
+      : isUserView
+        ? 'User'
+        : isSubDsaView
+          ? 'Sub-DSA'
+          : 'Channel Partner';
+  const addLabel = `+ Add ${entityLabel}`;
 
   return (
     <>
@@ -106,7 +115,7 @@ export default function ChannelPartnersManager({
           </div>
         ) : users.length === 0 ? (
           <div className="empty-state">
-            <p>No {isUserView ? 'users' : 'channel partners'} found.</p>
+            <p>No {entityLabel.toLowerCase()}s found.</p>
             <button type="button" className="btn btn-primary btn-sm" onClick={() => setAddOpen(true)}>
               {addLabel}
             </button>
@@ -119,6 +128,7 @@ export default function ChannelPartnersManager({
                 <th>Email</th>
                 <th>Mobile</th>
                 <th>PAN Card</th>
+                {actorRole === 'admin' && isSubDsaView && <th>Parent Partner</th>}
                 {isUserView ? <th>Assigned Partners</th> : <th>Leads</th>}
                 <th>Joined</th>
                 <th>Actions</th>
@@ -131,6 +141,9 @@ export default function ChannelPartnersManager({
                   <td>{u.email}</td>
                   <td>{u.mobile_no ?? '—'}</td>
                   <td><span className="badge badge-gray">{u.pan_card ?? '—'}</span></td>
+                  {actorRole === 'admin' && isSubDsaView && (
+                    <td>{u.parent_cp_name ?? '—'}</td>
+                  )}
                   {isUserView ? (
                     <td>
                       <span className="badge badge-blue">
@@ -191,6 +204,9 @@ export default function ChannelPartnersManager({
                   </span>
                 </div>
                 <div className="mobile-card-tags">
+                  {actorRole === 'admin' && u.parent_cp_name && (
+                    <span className="badge badge-purple">{u.parent_cp_name}</span>
+                  )}
                   {u.pan_card && <span className="badge badge-gray">{u.pan_card}</span>}
                   {u.bank_name && <span className="badge badge-gray">{u.bank_name}</span>}
                 </div>
@@ -207,10 +223,10 @@ export default function ChannelPartnersManager({
         )}
       </div>
 
-      <Modal open={addOpen} onClose={() => setAddOpen(false)} title={isUserView ? 'Add User' : 'Add Channel Partner'} width={640}>
+      <Modal open={addOpen} onClose={() => setAddOpen(false)} title={`Add ${entityLabel}`} width={640}>
         <UserForm
           actorRole={actorRole}
-          fixedRole={roleFilter ?? 'channel_partner'}
+          fixedRole={roleFilter ?? (actorRole === 'channel_partner' ? 'sub_dsa' : 'channel_partner')}
           banks={banks}
           allChannelPartners={allCps}
           onSuccess={triggerRefresh}
@@ -218,12 +234,18 @@ export default function ChannelPartnersManager({
         />
       </Modal>
 
-      <Modal open={Boolean(editTarget)} onClose={() => setEditTarget(null)} title={isUserView ? 'Edit User' : 'Edit Channel Partner'} width={640}>
+      <Modal open={Boolean(editTarget)} onClose={() => setEditTarget(null)} title={`Edit ${entityLabel}`} width={640}>
         {editTarget && (
           <UserForm
             initial={editTarget}
             actorRole={actorRole}
-            fixedRole={editTarget.role_name === 'user' ? 'user' : 'channel_partner'}
+            fixedRole={
+              editTarget.role_name === 'user'
+                ? 'user'
+                : editTarget.role_name === 'sub_dsa'
+                  ? 'sub_dsa'
+                  : 'channel_partner'
+            }
             banks={banks}
             allChannelPartners={allCps}
             onSuccess={triggerRefresh}

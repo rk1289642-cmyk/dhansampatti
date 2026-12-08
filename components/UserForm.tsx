@@ -3,6 +3,7 @@
 import { useState, FormEvent } from 'react';
 import { toast } from '@/components/ToastContainer';
 import CheckboxDropdown from './CheckboxDropdown';
+import { FIELD_LIMITS } from '@/lib/limits';
 import { Bank, ChannelPartner, ManagedUser } from './lead-types';
 
 const PAN_REGEX  = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
@@ -27,8 +28,8 @@ function isAtLeast18(dateStr: string): boolean {
 
 export interface UserFormProps {
   initial?: Partial<ManagedUser>;
-  actorRole: 'admin' | 'user';
-  fixedRole?: 'user' | 'channel_partner';
+  actorRole: 'admin' | 'user' | 'channel_partner';
+  fixedRole?: 'user' | 'channel_partner' | 'sub_dsa';
   banks: Bank[];
   allChannelPartners?: ChannelPartner[];
   onSuccess: () => void;
@@ -46,8 +47,15 @@ export default function UserForm({
 }: UserFormProps) {
   const isEdit = Boolean(initial?.id);
 
-  const [targetRole, setTargetRole] = useState<'user' | 'channel_partner'>(
-    fixedRole ?? (initial?.role_name === 'user' ? 'user' : 'channel_partner')
+  const [targetRole, setTargetRole] = useState<'user' | 'channel_partner' | 'sub_dsa'>(
+    fixedRole ??
+      (initial?.role_name === 'user'
+        ? 'user'
+        : initial?.role_name === 'sub_dsa'
+          ? 'sub_dsa'
+          : actorRole === 'channel_partner'
+            ? 'sub_dsa'
+            : 'channel_partner')
   );
 
   const [name, setName] = useState(initial?.name ?? '');
@@ -68,6 +76,7 @@ export default function UserForm({
   const [officeAddress, setOfficeAddress] = useState(initial?.office_address ?? '');
   const [address, setAddress] = useState(initial?.address ?? '');
   const [assignedCpIds, setAssignedCpIds] = useState<string[]>(initial?.assigned_cp_ids ?? []);
+  const [parentCpId, setParentCpId] = useState<string>(initial?.parent_cp_id ?? '');
 
   const [loading, setLoading] = useState(false);
   const [mobileError, setMobileError] = useState('');
@@ -81,6 +90,7 @@ export default function UserForm({
 
   const showRoleSelect = actorRole === 'admin' && !fixedRole;
   const showCpAssign = actorRole === 'admin' && targetRole === 'user';
+  const showParentCpSelect = actorRole === 'admin' && targetRole === 'sub_dsa';
 
   function resetForm() {
     setName('');
@@ -99,6 +109,7 @@ export default function UserForm({
     setOfficeAddress('');
     setAddress('');
     setAssignedCpIds([]);
+    setParentCpId('');
     setMobileError('');
     setDobError('');
     setIfscError('');
@@ -162,7 +173,19 @@ export default function UserForm({
       return;
     }
 
+    if (showParentCpSelect && !parentCpId) {
+      toast('Please select a parent Channel Partner for the Sub-DSA.', 'error');
+      return;
+    }
+
     setLoading(true);
+
+    const resolvedRole =
+      actorRole === 'admin'
+        ? targetRole
+        : actorRole === 'channel_partner'
+          ? 'sub_dsa'
+          : 'channel_partner';
 
     const body: Record<string, unknown> = {
       name: name.trim(),
@@ -179,8 +202,9 @@ export default function UserForm({
       ifsc_code: ifscCode.toUpperCase() || null,
       office_address: officeAddress.trim() || null,
       pin_code: pinCode || null,
-      role_name: actorRole === 'admin' ? targetRole : 'channel_partner',
+      role_name: resolvedRole,
       assigned_cp_ids: showCpAssign ? assignedCpIds : [],
+      ...(showParentCpSelect && { parent_cp_id: parentCpId }),
     };
     if (password) body.password = password;
 
@@ -201,7 +225,14 @@ export default function UserForm({
       return;
     }
 
-    const label = targetRole === 'user' ? 'User' : 'Channel Partner';
+    const label =
+      actorRole === 'channel_partner'
+        ? 'User'
+        : targetRole === 'user'
+          ? 'User'
+          : targetRole === 'sub_dsa'
+            ? 'Sub-DSA'
+            : 'Channel Partner';
     toast(isEdit ? `${label} updated.` : `${label} added.`, 'success');
     if (!isEdit && !onClose) {
       resetForm();
@@ -210,13 +241,16 @@ export default function UserForm({
     onClose?.();
   }
 
-  const submitLabel = isEdit
-    ? targetRole === 'user'
-      ? 'Save User'
-      : 'Save Channel Partner'
-    : targetRole === 'user'
-      ? 'Create User'
-      : 'Create Channel Partner';
+  const displayRoleLabel =
+    actorRole === 'channel_partner'
+      ? 'User'
+      : targetRole === 'user'
+        ? 'User'
+        : targetRole === 'sub_dsa'
+          ? 'Sub-DSA'
+          : 'Channel Partner';
+
+  const submitLabel = isEdit ? `Save ${displayRoleLabel}` : `Create ${displayRoleLabel}`;
 
   return (
     <form onSubmit={handleSubmit} className="form-stack" noValidate>
@@ -227,23 +261,24 @@ export default function UserForm({
             <select
               id="uf-role"
               value={targetRole}
-              onChange={(e) => setTargetRole(e.target.value as 'user' | 'channel_partner')}
+              onChange={(e) => setTargetRole(e.target.value as 'user' | 'channel_partner' | 'sub_dsa')}
               disabled={isEdit}
             >
               <option value="channel_partner">Channel Partner</option>
               <option value="user">User</option>
+              <option value="sub_dsa">Sub-DSA</option>
             </select>
           </div>
         )}
 
         <div className="field">
           <label htmlFor="uf-name">Full Name <span className="req">*</span></label>
-          <input id="uf-name" type="text" placeholder="Priya Sharma" value={name} onChange={(e) => setName(e.target.value)} required />
+          <input id="uf-name" type="text" maxLength={FIELD_LIMITS.fullName} placeholder="Priya Sharma" value={name} onChange={(e) => setName(e.target.value)} required />
         </div>
 
         <div className="field">
           <label htmlFor="uf-email">Login Email <span className="req">*</span></label>
-          <input id="uf-email" type="email" placeholder="priya@example.com" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          <input id="uf-email" type="email" maxLength={FIELD_LIMITS.email} placeholder="priya@example.com" value={email} onChange={(e) => setEmail(e.target.value)} required />
         </div>
 
         <div className="field">
@@ -254,6 +289,7 @@ export default function UserForm({
             <input
               id="uf-password"
               type={showPass ? 'text' : 'password'}
+              maxLength={FIELD_LIMITS.passwordMax}
               placeholder={isEdit ? 'Leave blank to keep current' : 'Enter password'}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -294,6 +330,23 @@ export default function UserForm({
               onChange={setAssignedCpIds}
               placeholder="Select channel partners to assign"
             />
+          </div>
+        )}
+
+        {showParentCpSelect && (
+          <div className="field col-span-2">
+            <label htmlFor="uf-parent-cp">Parent Channel Partner <span className="req">*</span></label>
+            <select
+              id="uf-parent-cp"
+              value={parentCpId}
+              onChange={(e) => setParentCpId(e.target.value)}
+              required
+            >
+              <option value="">Select channel partner</option>
+              {allChannelPartners.map((cp) => (
+                <option key={cp.id} value={cp.id}>{cp.name}</option>
+              ))}
+            </select>
           </div>
         )}
 
@@ -346,7 +399,7 @@ export default function UserForm({
 
         <div className="field">
           <label htmlFor="uf-cp-email">Office Email</label>
-          <input id="uf-cp-email" type="email" placeholder="office@firm.com" value={cpEmail} onChange={(e) => setCpEmail(e.target.value)} />
+          <input id="uf-cp-email" type="email" maxLength={FIELD_LIMITS.email} placeholder="office@firm.com" value={cpEmail} onChange={(e) => setCpEmail(e.target.value)} />
         </div>
 
         {!showRoleSelect && <div className="field"><label htmlFor="uf-pan-a">PAN Card</label><input id="uf-pan-a" type="text" placeholder="ABCDE1234F" maxLength={10} value={panCard} onChange={(e) => setPanCard(e.target.value.toUpperCase())} />{panInvalid && <span className="field-hint-warn">Format: AAAAA9999A</span>}{panFilled && !panInvalid && <span className="field-hint-ok">Valid PAN format</span>}</div>}
@@ -433,12 +486,12 @@ export default function UserForm({
 
         <div className="field">
           <label htmlFor="uf-office-address">Office Address</label>
-          <input id="uf-office-address" type="text" placeholder="Shop 5, MG Road, Bengaluru" value={officeAddress} onChange={(e) => setOfficeAddress(e.target.value)} />
+          <input id="uf-office-address" type="text" maxLength={FIELD_LIMITS.officeAddress} placeholder="Shop 5, MG Road, Bengaluru" value={officeAddress} onChange={(e) => setOfficeAddress(e.target.value)} />
         </div>
 
         <div className={`field${!showRoleSelect ? ' col-span-2' : ''}`}>
           <label htmlFor="uf-address">Residential Address</label>
-          <input id="uf-address" type="text" placeholder="123 Residency Road, Bengaluru" value={address} onChange={(e) => setAddress(e.target.value)} />
+          <input id="uf-address" type="text" maxLength={FIELD_LIMITS.address} placeholder="123 Residency Road, Bengaluru" value={address} onChange={(e) => setAddress(e.target.value)} />
         </div>
       </div>
 

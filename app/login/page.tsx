@@ -3,6 +3,8 @@
 import { useState, FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import ThemeToggle from '@/components/ThemeToggle';
+import BrandLogo from '@/components/BrandLogo';
+import { FIELD_LIMITS } from '@/lib/limits';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -36,7 +38,9 @@ export default function LoginPage() {
         ? '/dashboard/admin'
         : data.role === 'user'
           ? '/dashboard/user'
-          : '/dashboard/cp';
+          : data.role === 'sub_dsa'
+            ? '/dashboard/sub-dsa'
+            : '/dashboard/cp';
     router.push(dest);
     router.refresh();
   }
@@ -50,11 +54,7 @@ export default function LoginPage() {
       <div className="login-box">
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 20 }}>
           <div className="brand-mark">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12 2L2 7l10 5 10-5-10-5z" />
-              <path d="M2 17l10 5 10-5" />
-              <path d="M2 12l10 5 10-5" />
-            </svg>
+            <BrandLogo size={18} />
           </div>
           <div>
             <div className="brand-name">Dhansampatti Finance</div>
@@ -89,7 +89,8 @@ export default function LoginPage() {
               id="lp-email"
               type="email"
               autoComplete="email"
-              placeholder="you@dhansampatti.in"
+              maxLength={FIELD_LIMITS.email}
+              placeholder="you@dhansampatti.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -103,6 +104,7 @@ export default function LoginPage() {
                 id="lp-password"
                 type={showPw ? 'text' : 'password'}
                 autoComplete="current-password"
+                maxLength={FIELD_LIMITS.passwordMax}
                 placeholder="Enter password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}

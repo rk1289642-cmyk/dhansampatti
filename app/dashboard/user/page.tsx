@@ -33,7 +33,7 @@ export default async function UserDashboard() {
 
   return (
     <>
-      <Header role="user" userName={session.name} />
+      <Header role="user" userName={session.name} userId={session.userId} avatarVersion={session.avatarVersion ?? null} />
       <main className="page-container">
         <DashboardWorkspace role="user" initialStats={stats} />
       </main>

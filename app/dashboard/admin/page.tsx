@@ -32,7 +32,7 @@ export default async function AdminDashboard() {
 
   return (
     <>
-      <Header role="admin" userName={session.name} />
+      <Header role="admin" userName={session.name} userId={session.userId} avatarVersion={session.avatarVersion ?? null} />
       <main className="page-container">
         <DashboardWorkspace role="admin" initialStats={stats} />
       </main>

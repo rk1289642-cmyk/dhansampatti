@@ -21,8 +21,15 @@ export default function LeadsManager({
   scheduledOnly = false,
 }: LeadsManagerProps) {
   const router = useRouter();
-  const base = role === 'admin' ? '/dashboard/admin' : role === 'user' ? '/dashboard/user' : '/dashboard/cp';
-  const showCpFilter = role === 'admin' || role === 'user';
+  const base =
+    role === 'admin'
+      ? '/dashboard/admin'
+      : role === 'user'
+        ? '/dashboard/user'
+        : role === 'sub_dsa'
+          ? '/dashboard/sub-dsa'
+          : '/dashboard/cp';
+  const showCpFilter = role === 'admin' || role === 'user' || role === 'sub_dsa';
 
   const [loanTypes, setLoanTypes] = useState<LoanType[]>([]);
   const [statuses, setStatuses] = useState<LeadStatus[]>([]);
@@ -166,59 +173,84 @@ export default function LeadsManager({
 
   return (
     <>
-      <div className="table-toolbar">
-        <div className="toolbar-controls">
-          <div className="filter-group">
-            <label htmlFor="leads-search">Search</label>
-            <div className="toolbar-search">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <circle cx="11" cy="11" r="8" />
-                <line x1="21" y1="21" x2="16.65" y2="16.65" />
-              </svg>
-              <input
-                id="leads-search"
-                type="text"
-                className="filter-input"
-                placeholder="Name or phone..."
-                value={search}
-                onChange={(e) => { setFetching(true); setPage(1); setSearch(e.target.value); }}
-              />
-            </div>
-          </div>
-
-          <div className="filter-group">
-            <label htmlFor="filt-status">Status</label>
-            <select id="filt-status" className="filter-select" value={statusFilt} onChange={(e) => { setFetching(true); setPage(1); setStatusFilt(e.target.value); }}>
-              <option value="">All Statuses</option>
-              {statuses.map((s) => (
-                <option key={s.id} value={s.id}>{s.lead_status}</option>
-              ))}
-            </select>
-          </div>
-
-          <div className="filter-group">
-            <label htmlFor="filt-loan">Loan Type</label>
-            <select id="filt-loan" className="filter-select" value={loanFilt} onChange={(e) => { setFetching(true); setPage(1); setLoanFilt(e.target.value); }}>
-              <option value="">All Types</option>
-              {loanTypes.map((lt) => (
-                <option key={lt.id} value={lt.id}>{lt.loan_type}</option>
-              ))}
-            </select>
-          </div>
-
-          {showCpFilter && (
+      <div className="table-toolbar table-toolbar-stacked">
+        <div className="toolbar-row">
+          <div className="toolbar-controls">
             <div className="filter-group">
-              <label htmlFor="filt-cp">Partner</label>
-              <select id="filt-cp" className="filter-select" value={cpFilt} onChange={(e) => { setFetching(true); setPage(1); setCpFilt(e.target.value); }}>
-                <option value="">All Partners</option>
-                <option value="self">Self (Direct)</option>
-                {channelPartners.map((cp) => (
-                  <option key={cp.id} value={cp.id}>{cp.name}</option>
+              <label htmlFor="leads-search">Search</label>
+              <div className="toolbar-search">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <circle cx="11" cy="11" r="8" />
+                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                </svg>
+                <input
+                  id="leads-search"
+                  type="text"
+                  className="filter-input"
+                  placeholder="Name or phone..."
+                  maxLength={100}
+                  value={search}
+                  onChange={(e) => { setFetching(true); setPage(1); setSearch(e.target.value); }}
+                />
+              </div>
+            </div>
+
+            <div className="filter-group">
+              <label htmlFor="filt-status">Status</label>
+              <select id="filt-status" className="filter-select" value={statusFilt} onChange={(e) => { setFetching(true); setPage(1); setStatusFilt(e.target.value); }}>
+                <option value="">All Statuses</option>
+                {statuses.map((s) => (
+                  <option key={s.id} value={s.id}>{s.lead_status}</option>
                 ))}
               </select>
             </div>
-          )}
 
+            <div className="filter-group">
+              <label htmlFor="filt-loan">Loan Type</label>
+              <select id="filt-loan" className="filter-select" value={loanFilt} onChange={(e) => { setFetching(true); setPage(1); setLoanFilt(e.target.value); }}>
+                <option value="">All Types</option>
+                {loanTypes.map((lt) => (
+                  <option key={lt.id} value={lt.id}>{lt.loan_type}</option>
+                ))}
+              </select>
+            </div>
+
+            {showCpFilter && (
+              <div className="filter-group">
+                <label htmlFor="filt-cp">Partner</label>
+                <select id="filt-cp" className="filter-select" value={cpFilt} onChange={(e) => { setFetching(true); setPage(1); setCpFilt(e.target.value); }}>
+                  <option value="">All Partners</option>
+                  <option value="self">Self (Direct)</option>
+                  {channelPartners.map((cp) => (
+                    <option key={cp.id} value={cp.id}>{cp.name}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+
+          <div className="toolbar-actions">
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={handleExportExcel}
+              disabled={exporting}
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
+              {exporting ? 'Exporting...' : 'Download Excel'}
+            </button>
+
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => setAddOpen(true)}>
+              + Add Lead
+            </button>
+          </div>
+        </div>
+
+        <div className="toolbar-row-secondary">
           <div className="filter-group">
             <label htmlFor="filt-from">Created From</label>
             <input id="filt-from" type="date" className="filter-input" value={dateFrom} onChange={(e) => { setFetching(true); setPage(1); setDateFrom(e.target.value); }} />
@@ -231,29 +263,9 @@ export default function LeadsManager({
 
           {hasFilters && (
             <button type="button" className="btn btn-ghost btn-sm" onClick={clearFilters}>
-              Clear
+              Clear Filters
             </button>
           )}
-        </div>
-
-        <div className="toolbar-actions">
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={handleExportExcel}
-            disabled={exporting}
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-              <polyline points="7 10 12 15 17 10" />
-              <line x1="12" y1="15" x2="12" y2="3" />
-            </svg>
-            {exporting ? 'Exporting...' : 'Download Excel'}
-          </button>
-
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => setAddOpen(true)}>
-            + Add Lead
-          </button>
         </div>
       </div>
 

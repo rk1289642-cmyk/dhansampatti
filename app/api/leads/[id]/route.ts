@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import sql from '@/lib/db';
 import { getSession } from '@/lib/auth';
 import { buildLeadScopeCondition, getUserAssignedCpIds } from '@/lib/scope';
+import { FIELD_LIMITS, validateMaxLengths } from '@/lib/limits';
 
 // GET /api/leads/[id] — fetch a single lead
 export async function GET(
@@ -77,6 +78,19 @@ export async function PATCH(
       return Response.json({ error: 'loan_amount must be a valid positive number.' }, { status: 400 });
     }
 
+    const lenError = validateMaxLengths([
+      { label: 'Full name', value: full_name, max: FIELD_LIMITS.fullName },
+      { label: 'Phone', value: phone, max: FIELD_LIMITS.phone },
+      { label: 'Loan number', value: loan_number, max: FIELD_LIMITS.loanNumber },
+      { label: 'Bank name', value: bank_name, max: FIELD_LIMITS.bankName },
+      { label: 'Remark', value: remark, max: FIELD_LIMITS.remark },
+      { label: 'Company', value: company, max: FIELD_LIMITS.company },
+      { label: 'Location', value: location, max: FIELD_LIMITS.location },
+    ]);
+    if (lenError) {
+      return Response.json({ error: lenError }, { status: 400 });
+    }
+
     const statusIdNum   = Number(status_id);
     const loanTypeIdNum = Number(loan_type_id);
     if (Number.isNaN(statusIdNum) || Number.isNaN(loanTypeIdNum)) {
@@ -102,7 +116,7 @@ export async function PATCH(
     } else if (assign_to_me) {
       effectiveCpId = null;
       effectiveCreatedBy = session.userId;
-    } else if (session.role === 'user') {
+    } else if (session.role === 'user' || session.role === 'sub_dsa') {
       const requestedCpId = cp_id ? String(cp_id).trim() : '';
       if (requestedCpId && requestedCpId !== 'self') {
         const assignedCpIds = await getUserAssignedCpIds(session.userId);
