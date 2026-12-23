@@ -1,361 +1,349 @@
+DROP SCHEMA public CASCADE;
+CREATE SCHEMA public;
 -- ============================================================
---  Dhansampatti Finance — Consolidated Neon DB Schema
---  Summarizes all SQL from docs_sql in chronological order:
---    1. docs_sql/docs.sql (Core schema, triggers, indexes, RLS)
---    2. docs_sql/migration_2026_06_29.sql (User KYC/bank/address, Lead profile)
---    3. docs_sql/migration_2026_08_14_comments.sql (lead_comments timeline)
---    4. docs_sql/migration_add_platform_admin.sql (superseded by 'user' role)
---    5. docs_sql/migration_2026_12_08_user_role_banks.sql ('user' role, assigned_cp_ids, nullable cp_id, scheduled_at, banks)
---    6. docs_sql/migration_2026_12_09_subdsa_avatar.sql ('sub_dsa' role, parent_cp_id, avatar_data BLOB)
---  Idempotent: safe to run on fresh or existing databases.
+--  Dhansampatti Finance — Neon DB Schema & Seed
+--  Run once on a fresh empty database to create an exact replica
+--  with deterministic IDs for roles, loan_types, lead_statuses,
+--  banks, and 4 default users (1 per role).
+--
+--  SECURITY NOTE:
+--    Plaintext credentials are NEVER stored in this file or Git.
+--    Store local credentials in .env.local (gitignored via .env*).
+--    See .env.example for the credential variable template.
 -- ============================================================
 
 -- ── 1. Roles ─────────────────────────────────────────────────
-CREATE TABLE IF NOT EXISTS roles (
+CREATE TABLE roles (
   id         SERIAL PRIMARY KEY,
-  role_name  VARCHAR(50) NOT NULL UNIQUE   -- 'admin' | 'user' | 'sub_dsa' | 'channel_partner'
+  role_name  VARCHAR(50) NOT NULL UNIQUE
 );
 
-INSERT INTO roles (role_name) VALUES ('admin'), ('user'), ('sub_dsa'), ('channel_partner')
-  ON CONFLICT DO NOTHING;
+INSERT INTO roles (id, role_name) VALUES
+  (1, 'admin'),
+  (2, 'user'),
+  (3, 'channel_partner'),
+  (4, 'sub_dsa');
+
+SELECT setval(pg_get_serial_sequence('roles', 'id'), 4, TRUE);
 
 -- ── 2. Users ─────────────────────────────────────────────────
-CREATE TABLE IF NOT EXISTS users (
-  id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  name            VARCHAR(150)        NOT NULL,
-  email           VARCHAR(255)        NOT NULL UNIQUE,
-  password_hash   TEXT                NOT NULL,
-  address         TEXT,
-  gender          VARCHAR(10),                         -- 'male' | 'female' | 'other'
-  cp_email        VARCHAR(255),                        -- Office / CP email (optional)
-  pan_card        VARCHAR(10),                         -- 10-char PAN
-  role_id         INT                 NOT NULL REFERENCES roles(id) ON DELETE RESTRICT,
-  mobile_no       VARCHAR(15),                         -- 10-digit Indian mobile number
-  dob             DATE,                                -- Date of birth (18+)
-  aadhar_no       VARCHAR(12),                         -- 12-digit Aadhaar number
-  bank_name       VARCHAR(255),                        -- Bank name from banks table
-  account_no      VARCHAR(30),                         -- Bank account number
-  ifsc_code       VARCHAR(11),                         -- 11-char IFSC code
-  office_address  TEXT,                                -- Full office address
-  pin_code        VARCHAR(6),                          -- 6-digit PIN code
-  assigned_cp_ids UUID[]              NOT NULL DEFAULT '{}', -- Assigned Channel Partner IDs (only populated for 'user' role)
-  parent_cp_id    UUID                REFERENCES users(id) ON DELETE RESTRICT, -- Parent Channel Partner (for 'sub_dsa' role)
-  avatar_data     BYTEA,                                   -- 128x128 JPEG profile picture (<= 30 KB)
+CREATE TABLE users (
+  id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  name              VARCHAR(150)        NOT NULL,
+  email             VARCHAR(255)        NOT NULL UNIQUE,
+  password_hash     TEXT                NOT NULL,
+  address           TEXT,
+  gender            VARCHAR(10),                         -- 'male' | 'female' | 'other'
+  cp_email          VARCHAR(255),                        -- Office / CP email (optional)
+  pan_card          VARCHAR(10),                         -- 10-char PAN
+  role_id           INT                 NOT NULL REFERENCES roles(id) ON DELETE RESTRICT,
+  mobile_no         VARCHAR(15),                         -- 10-digit Indian mobile number
+  dob               DATE,                                -- Date of birth (18+)
+  aadhar_no         VARCHAR(12),                         -- 12-digit Aadhaar number
+  bank_name         VARCHAR(255),                        -- Bank name from banks table
+  account_no        VARCHAR(30),                         -- Bank account number
+  ifsc_code         VARCHAR(11),                         -- 11-char IFSC code
+  office_address    TEXT,                                -- Full office address
+  pin_code          VARCHAR(6),                          -- 6-digit PIN code
+  assigned_cp_ids   UUID[]              NOT NULL DEFAULT '{}', -- Assigned Channel Partner IDs (for 'user' / 'sub_dsa')
+  parent_cp_id      UUID                REFERENCES users(id) ON DELETE RESTRICT, -- Parent Channel Partner (for 'sub_dsa')
+  avatar_data       BYTEA,                               -- 128x128 JPEG profile picture (<= 30 KB)
   avatar_updated_at TIMESTAMPTZ,
-  created_at      TIMESTAMPTZ         NOT NULL DEFAULT NOW()
+  created_at        TIMESTAMPTZ         NOT NULL DEFAULT NOW()
 );
 
--- Ensure additive columns exist on upgrades
-ALTER TABLE users ADD COLUMN IF NOT EXISTS mobile_no       VARCHAR(15);
-ALTER TABLE users ADD COLUMN IF NOT EXISTS dob             DATE;
-ALTER TABLE users ADD COLUMN IF NOT EXISTS aadhar_no       VARCHAR(12);
-ALTER TABLE users ADD COLUMN IF NOT EXISTS bank_name       VARCHAR(255);
-ALTER TABLE users ADD COLUMN IF NOT EXISTS account_no      VARCHAR(30);
-ALTER TABLE users ADD COLUMN IF NOT EXISTS ifsc_code       VARCHAR(11);
-ALTER TABLE users ADD COLUMN IF NOT EXISTS office_address  TEXT;
-ALTER TABLE users ADD COLUMN IF NOT EXISTS pin_code        VARCHAR(6);
-ALTER TABLE users ADD COLUMN IF NOT EXISTS assigned_cp_ids UUID[] NOT NULL DEFAULT '{}';
-ALTER TABLE users ADD COLUMN IF NOT EXISTS parent_cp_id    UUID REFERENCES users(id) ON DELETE RESTRICT;
-ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_data     BYTEA;
-ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_updated_at TIMESTAMPTZ;
-
--- Migrate any legacy platform_admin rows to 'user'
-UPDATE users
-SET role_id = (SELECT id FROM roles WHERE role_name = 'user' LIMIT 1)
-WHERE role_id = (SELECT id FROM roles WHERE role_name = 'platform_admin' LIMIT 1);
-DELETE FROM roles WHERE role_name = 'platform_admin';
-
 -- ── 3. Loan Types ────────────────────────────────────────────
-CREATE TABLE IF NOT EXISTS loan_types (
+CREATE TABLE loan_types (
   id         SERIAL PRIMARY KEY,
   loan_type  VARCHAR(100) NOT NULL UNIQUE
 );
 
-INSERT INTO loan_types (loan_type) VALUES
-  ('Personal Loan'),
-  ('Home Loan'),
-  ('Loan Against Property (LAP)'),
-  ('Business Loan'),
-  ('Car Loan')
-ON CONFLICT DO NOTHING;
+INSERT INTO loan_types (id, loan_type) VALUES
+  (1, 'Personal Loan'),
+  (2, 'Home Loan'),
+  (3, 'Loan Against Property (LAP)'),
+  (4, 'Business Loan'),
+  (5, 'Car Loan');
+
+SELECT setval(pg_get_serial_sequence('loan_types', 'id'), 5, TRUE);
 
 -- ── 4. Lead Statuses ─────────────────────────────────────────
-CREATE TABLE IF NOT EXISTS lead_statuses (
+CREATE TABLE lead_statuses (
   id           SERIAL PRIMARY KEY,
   lead_status  VARCHAR(100) NOT NULL UNIQUE,
-  stage_order  INT          NOT NULL DEFAULT 0,      -- for pipeline ordering
-  is_terminal  BOOLEAN      NOT NULL DEFAULT FALSE   -- no further progression
+  stage_order  INT          NOT NULL DEFAULT 0,          -- for pipeline ordering
+  is_terminal  BOOLEAN      NOT NULL DEFAULT FALSE       -- no further progression
 );
 
-INSERT INTO lead_statuses (lead_status, stage_order, is_terminal) VALUES
-  ('Lead Created',      1, FALSE),
-  ('Login',             2, FALSE),
-  ('Sanction',          3, FALSE),
-  ('Disbursal',         4, FALSE),
-  ('Rejected',          99, TRUE),
-  ('Legal & Technical', 5, FALSE),    -- Home Loan / LAP only
-  ('Transaction',       6, FALSE),    -- Home Loan / LAP only
-  ('PDD Clearance',     7, FALSE)     -- Home Loan / LAP only
-ON CONFLICT (lead_status) DO UPDATE
-  SET stage_order = EXCLUDED.stage_order,
-      is_terminal = EXCLUDED.is_terminal;
+INSERT INTO lead_statuses (id, lead_status, stage_order, is_terminal) VALUES
+  (1, 'Lead Created',      1,  FALSE),
+  (2, 'Login',             2,  FALSE),
+  (3, 'Sanction',          3,  FALSE),
+  (4, 'Disbursal',         4,  FALSE),
+  (5, 'Rejected',          99, TRUE),
+  (6, 'Legal & Technical', 5,  FALSE),                   -- Home Loan / LAP only
+  (7, 'Transaction',       6,  FALSE),                   -- Home Loan / LAP only
+  (8, 'PDD Clearance',     7,  FALSE);                   -- Home Loan / LAP only
+
+SELECT setval(pg_get_serial_sequence('lead_statuses', 'id'), 8, TRUE);
 
 -- ── 5. Banks (from ALL BANK LIST.xlsx) ───────────────────────
-CREATE TABLE IF NOT EXISTS banks (
+CREATE TABLE banks (
   id        SERIAL PRIMARY KEY,
   bank_name VARCHAR(255) NOT NULL UNIQUE
 );
 
-INSERT INTO banks (bank_name) VALUES
-  ('(HomeVille Group) Creditworld Pvt Ltd'),
-  ('Aadhar Housing Finance'),
-  ('Aavas Financiers Limited'),
-  ('ABFL DIGITAL'),
-  ('ABFL OD'),
-  ('ABFL OD EMERGING'),
-  ('ABFL PL'),
-  ('ABFL PL EMERGING'),
-  ('Abhi Loan (KNAB Finance Advisors Pvt Ltd)'),
-  ('Adani Housing Finance Pvt Ltd'),
-  ('Aditya Birla Capital Ltd'),
-  ('Aditya Birla Housing Finance'),
-  ('Aeon Credit Service India Pvt Ltd'),
-  ('Agrim Housing Finance Pvt Ltd'),
-  ('Ambit Finvest Pvt Ltd/Volition Credit & Holdings Pvt Ltd'),
-  ('Anand Rathi'),
-  ('ARKA Fincap Ltd'),
-  ('Art Housing Finance India Limited'),
-  ('AU Small Finance Bank'),
-  ('Auxilo Finserv Pvt Ltd'),
-  ('Avanse Financial Services Ltd'),
-  ('Axis Bank'),
-  ('Axis Bank - ASHA'),
-  ('Axis Bank - SBB Product'),
-  ('Axis Bank (Bharat Banking)'),
-  ('Axis Bank (Connector)'),
-  ('AXIS BANK Bang/Hyd/Guj'),
-  ('Axis Bank Digital'),
-  ('AXIS BANK LEAD BASE'),
-  ('AXIS BANK OTHER'),
-  ('Axis Finance'),
-  ('AXIS FINANCE Cat - C (PL/OD)'),
-  ('AXIS FINANCE OD'),
-  ('AXIS FINANCE PL'),
-  ('Bajaj Finance Ltd (Secured Product)'),
-  ('Bajaj Finserv'),
-  ('BAJAJ GROWTH'),
-  ('Bajaj Housing Finance Ltd'),
-  ('BAJAJ MTS'),
-  ('BAJAJ ONLINE -PPL AND PS 1'),
-  ('BAJAJ PRIME'),
-  ('BAJAJ RDI'),
-  ('BAJAJ RURAL'),
-  ('BANDHAN'),
-  ('Bandhan Bank Ltd'),
-  ('Bank of Baroda'),
-  ('Bank of India'),
-  ('Bank of Maharashtra'),
-  ('Bhanix Finance & Investment Limited (Cashe)'),
-  ('Bluebear Technology Pvt Ltd (Propelld)'),
-  ('Canara Bank'),
-  ('Capital India Finance Limited'),
-  ('Capri Global Capital Limited'),
-  ('Capri Global Housing Finance Limited'),
-  ('Car Dekho (Ruppy) finance'),
-  ('Catholic Syrian Bank'),
-  ('Cent Bank Home Finance Ltd'),
-  ('Central Bank of India'),
-  ('Centrum Housing Finance Ltd'),
-  ('Chola Mandalam Bank'),
-  ('CHOLA OD PL'),
-  ('Clix Capital'),
-  ('CREDIT SAISON'),
-  ('Credit Saison India'),
-  ('CSL Finance'),
-  ('DBS'),
-  ('DCB'),
-  ('Deutsche Bank'),
-  ('DMI Housing Finance Pvt Ltd'),
-  ('Easy Home Finance Ltd'),
-  ('Edelweiss (Nido)'),
-  ('Equitas Finance'),
-  ('Fasttrack Housing Finance Pvt Ltd'),
-  ('Fedbank/Fedfina Financial Services Ltd'),
-  ('Federal Bank'),
-  ('FI (Epifi Technologies)'),
-  ('Finnable'),
-  ('Finsol Code'),
-  ('FINZY'),
-  ('Flexi Loans'),
-  ('FT Cash'),
-  ('Fullerton'),
-  ('Fullerton India Home Finance (Grihashakti)'),
-  ('FULLERTON TIER 1 & 2'),
-  ('FULLERTON TIER 3 & 4'),
-  ('Fusion Finance Ltd (Fittr)'),
-  ('GIC'),
-  ('Godrej Housing Finance'),
-  ('Grihum Housing Finance Limited'),
-  ('Growth Source Financial Technologies (Protium Finance Ltd)'),
-  ('HDB Financial Services'),
-  ('HDFC Bank'),
-  ('HDFC Bank (Emerging)'),
-  ('HDFC BANK Bang/Hyd/Guj'),
-  ('HDFC BANK OTHER'),
-  ('HDFC Consulting'),
-  ('HDFC Credila'),
-  ('HDFC Govt Bang/Hyd/Guj'),
-  ('HDFC PRIME'),
-  ('HDFC PRIME GOVT'),
-  ('Hero Fincorp'),
-  ('Hero Housing Finance'),
-  ('Hinduja Housing Finance Limited'),
-  ('Hinduja Leyland Finance Limited'),
-  ('Home Credit India Finance Pvt Ltd'),
-  ('Home First Finance Company'),
-  ('Homeshree Housing Finance Ltd'),
-  ('HSBC'),
-  ('ICICI ARMED FORCES'),
-  ('ICICI AWS'),
-  ('ICICI Bank'),
-  ('ICICI BANK  <12 MONTHS TENURE'),
-  ('ICICI Bank - Digital'),
-  ('ICICI Bank (Connector Code)'),
-  ('ICICI Bank (DST) - Ghaziabad Only'),
-  ('ICICI Bank (DST) - Pune Only'),
-  ('ICICI Home Finance'),
-  ('IDBI Bank'),
-  ('IDFC'),
-  ('IDFC First Bank'),
-  ('IIFL'),
-  ('IIFL-DST'),
-  ('Incred'),
-  ('IndiaBulls'),
-  ('IndiaBulls (DSA)'),
-  ('Indian Bank'),
-  ('Indian Overseas Bank'),
-  ('INDIFI'),
-  ('Indostar'),
-  ('INDUSIND'),
-  ('IndusInd Bank'),
-  ('INDUSIND CAT C1000/CAT C'),
-  ('INDUSIND GOVT'),
-  ('J & K Bank (Delhi)'),
-  ('Jana Small Finance Bank Ltd'),
-  ('Jio Finance'),
-  ('JM Financials Products Ltd'),
-  ('Karur Vysya Bank'),
-  ('KIFS Housing Finance Limited'),
-  ('Kogta Financial (India) Ltd'),
-  ('Kotak (Commercial) RBG verticle'),
-  ('Kotak Agri'),
-  ('Kotak Bank'),
-  ('KOTAK OD'),
-  ('KOTAK PL'),
-  ('Kotak Prime'),
-  ('Kotak Wholesale Business Banking (SME)'),
-  ('Krazybee Services Private Limited'),
-  ('L&T'),
-  ('L&T Consulting'),
-  ('L&T Finance'),
-  ('L&T Finance (Connector)'),
-  ('Lending Kart'),
-  ('LIC Housing Finance Ltd'),
-  ('M Capital (Ditya Finance Pvt Ltd)'),
-  ('Mahindra Financial Services Ltd'),
-  ('Mahindra Rural Home Finance Ltd'),
-  ('Manappuram Finance Ltd'),
-  ('Mangal Credit & Fincorp Ltd'),
-  ('MAS Financial Services Ltd'),
-  ('MAS Rural Housing'),
-  ('Moneywide (My Loancare Ventures Pvt Ltd)'),
-  ('Motilal Oswal Home Finance Ltd (MOHFL)'),
-  ('MUTHOOT'),
-  ('Muthoot Finance Ltd'),
-  ('Muthoot Fincorp Ltd'),
-  ('Muthoot HomeFin (INDIA) Ltd'),
-  ('Muthoot Housing Finance Ltd'),
-  ('Navi Fintech Pvt Ltd'),
-  ('Neo Growth'),
-  ('Nivara Home Finance Ltd'),
-  ('Niyogin Fintech Ltd'),
-  ('Northern Arc Capital'),
-  ('Open Financial Technologies Pvt Ltd'),
-  ('PAYSENSE'),
-  ('PIRAMAL'),
-  ('Piramal Housing Finance'),
-  ('Piramal Housing Finance (DST)'),
-  ('PNB Cards & Services'),
-  ('PNB Home Finance Ltd (PNBHFL)'),
-  ('PNB Home Finance Ltd (PNBHFL) - DST'),
-  ('POONAWALLA'),
-  ('Poonawalla Finance'),
-  ('Profectus Capital'),
-  ('Punjab & Sindh Bank'),
-  ('Punjab National Bank'),
-  ('Ratnaafin Capital Pvt Ltd'),
-  ('Rattanindia Finance Pvt Ltd'),
-  ('RBL Bank'),
-  ('REPCO Home Finance'),
-  ('Roha Housing Finance'),
-  ('Rupeek (GL)'),
-  ('Sammaan Capital (Square Yards Consulting)'),
-  ('Saraswat Bank'),
-  ('Saraswat Bank (CCBG)'),
-  ('Satin Housing Finance'),
-  ('SBM'),
-  ('SBM Bank (State Bank of Mauritius)'),
-  ('Shinhan Bank'),
-  ('SHRIRAM FINANCE'),
-  ('Shriram Finance Limited'),
-  ('Shriram Housing Finance Ltd'),
-  ('Shubh Loan'),
-  ('Shubham Finance'),
-  ('SMC Finance/Moneywise Financial Service Pvt Ltd'),
-  ('SME Corner (Digikredit)'),
-  ('South Indian Bank Ltd'),
-  ('SRG Housing Finance Limited'),
-  ('SSA Finserv Private Limited'),
-  ('Standard Chartered Bank (SCB)'),
-  ('State Bank of India (SBI)'),
-  ('State Bank of India (SBI) - Lucknow'),
-  ('State Bank of India Capital (SBI Caps) - DST'),
-  ('Sundaram Home Finance Ltd'),
-  ('Suryoday Small Finance Bank Ltd'),
-  ('Svatantra Micro Housing Finance'),
-  ('TATA CAPITAL >12 MONTHS TENURE'),
-  ('Tata Capital Financial Services Ltd'),
-  ('Tata Capital Financial Services Ltd (Digital)'),
-  ('TATA CAPITAL OD'),
-  ('TATA CAPITAL PL'),
-  ('Tata Housing Finance Ltd (DSA)'),
-  ('Tata Housing Finance Ltd (DST)'),
-  ('Tezzract Fintech Pvt Ltd'),
-  ('UGRO Capital'),
-  ('Ujjivan Small Finance Bank'),
-  ('UMEED Housing Finance Co. Ltd'),
-  ('Union Bank of India (Delhi)'),
-  ('Union Bank of India (Mumbai)'),
-  ('United Capital (United Commerce)'),
-  ('Unity Small Finance Bank/Centrum Direct Ltd'),
-  ('UPF Ltd'),
-  ('UPWARDS'),
-  ('Upwards Fintech Services Pvt Ltd'),
-  ('UTKARSH'),
-  ('Utkarsh Bank'),
-  ('Varthana Finance'),
-  ('Vastu Housing Finance Corporation Ltd'),
-  ('Veritas Finance Limited'),
-  ('Whizdm Innovations Pvt Ltd (Moneyview)'),
-  ('Yes Bank (DSA)'),
-  ('Yes Bank (DST)'),
-  ('YES BANK OWN'),
-  ('YES BANK SILVER'),
-  ('Zip Loan')
-ON CONFLICT (bank_name) DO NOTHING;
+INSERT INTO banks (id, bank_name) VALUES
+  (1,   '(HomeVille Group) Creditworld Pvt Ltd'),
+  (2,   'Aadhar Housing Finance'),
+  (3,   'Aavas Financiers Limited'),
+  (4,   'ABFL DIGITAL'),
+  (5,   'ABFL OD'),
+  (6,   'ABFL OD EMERGING'),
+  (7,   'ABFL PL'),
+  (8,   'ABFL PL EMERGING'),
+  (9,   'Abhi Loan (KNAB Finance Advisors Pvt Ltd)'),
+  (10,  'Adani Housing Finance Pvt Ltd'),
+  (11,  'Aditya Birla Capital Ltd'),
+  (12,  'Aditya Birla Housing Finance'),
+  (13,  'Aeon Credit Service India Pvt Ltd'),
+  (14,  'Agrim Housing Finance Pvt Ltd'),
+  (15,  'Ambit Finvest Pvt Ltd/Volition Credit & Holdings Pvt Ltd'),
+  (16,  'Anand Rathi'),
+  (17,  'ARKA Fincap Ltd'),
+  (18,  'Art Housing Finance India Limited'),
+  (19,  'AU Small Finance Bank'),
+  (20,  'Auxilo Finserv Pvt Ltd'),
+  (21,  'Avanse Financial Services Ltd'),
+  (22,  'Axis Bank'),
+  (23,  'Axis Bank - ASHA'),
+  (24,  'Axis Bank - SBB Product'),
+  (25,  'Axis Bank (Bharat Banking)'),
+  (26,  'Axis Bank (Connector)'),
+  (27,  'AXIS BANK Bang/Hyd/Guj'),
+  (28,  'Axis Bank Digital'),
+  (29,  'AXIS BANK LEAD BASE'),
+  (30,  'AXIS BANK OTHER'),
+  (31,  'Axis Finance'),
+  (32,  'AXIS FINANCE Cat - C (PL/OD)'),
+  (33,  'AXIS FINANCE OD'),
+  (34,  'AXIS FINANCE PL'),
+  (35,  'Bajaj Finance Ltd (Secured Product)'),
+  (36,  'Bajaj Finserv'),
+  (37,  'BAJAJ GROWTH'),
+  (38,  'Bajaj Housing Finance Ltd'),
+  (39,  'BAJAJ MTS'),
+  (40,  'BAJAJ ONLINE -PPL AND PS 1'),
+  (41,  'BAJAJ PRIME'),
+  (42,  'BAJAJ RDI'),
+  (43,  'BAJAJ RURAL'),
+  (44,  'BANDHAN'),
+  (45,  'Bandhan Bank Ltd'),
+  (46,  'Bank of Baroda'),
+  (47,  'Bank of India'),
+  (48,  'Bank of Maharashtra'),
+  (49,  'Bhanix Finance & Investment Limited (Cashe)'),
+  (50,  'Bluebear Technology Pvt Ltd (Propelld)'),
+  (51,  'Canara Bank'),
+  (52,  'Capital India Finance Limited'),
+  (53,  'Capri Global Capital Limited'),
+  (54,  'Capri Global Housing Finance Limited'),
+  (55,  'Car Dekho (Ruppy) finance'),
+  (56,  'Catholic Syrian Bank'),
+  (57,  'Cent Bank Home Finance Ltd'),
+  (58,  'Central Bank of India'),
+  (59,  'Centrum Housing Finance Ltd'),
+  (60,  'Chola Mandalam Bank'),
+  (61,  'CHOLA OD PL'),
+  (62,  'Clix Capital'),
+  (63,  'CREDIT SAISON'),
+  (64,  'Credit Saison India'),
+  (65,  'CSL Finance'),
+  (66,  'DBS'),
+  (67,  'DCB'),
+  (68,  'Deutsche Bank'),
+  (69,  'DMI Housing Finance Pvt Ltd'),
+  (70,  'Easy Home Finance Ltd'),
+  (71,  'Edelweiss (Nido)'),
+  (72,  'Equitas Finance'),
+  (73,  'Fasttrack Housing Finance Pvt Ltd'),
+  (74,  'Fedbank/Fedfina Financial Services Ltd'),
+  (75,  'Federal Bank'),
+  (76,  'FI (Epifi Technologies)'),
+  (77,  'Finnable'),
+  (78,  'Finsol Code'),
+  (79,  'FINZY'),
+  (80,  'Flexi Loans'),
+  (81,  'FT Cash'),
+  (82,  'Fullerton'),
+  (83,  'Fullerton India Home Finance (Grihashakti)'),
+  (84,  'FULLERTON TIER 1 & 2'),
+  (85,  'FULLERTON TIER 3 & 4'),
+  (86,  'Fusion Finance Ltd (Fittr)'),
+  (87,  'GIC'),
+  (88,  'Godrej Housing Finance'),
+  (89,  'Grihum Housing Finance Limited'),
+  (90,  'Growth Source Financial Technologies (Protium Finance Ltd)'),
+  (91,  'HDB Financial Services'),
+  (92,  'HDFC Bank'),
+  (93,  'HDFC Bank (Emerging)'),
+  (94,  'HDFC BANK Bang/Hyd/Guj'),
+  (95,  'HDFC BANK OTHER'),
+  (96,  'HDFC Consulting'),
+  (97,  'HDFC Credila'),
+  (98,  'HDFC Govt Bang/Hyd/Guj'),
+  (99,  'HDFC PRIME'),
+  (100, 'HDFC PRIME GOVT'),
+  (101, 'Hero Fincorp'),
+  (102, 'Hero Housing Finance'),
+  (103, 'Hinduja Housing Finance Limited'),
+  (104, 'Hinduja Leyland Finance Limited'),
+  (105, 'Home Credit India Finance Pvt Ltd'),
+  (106, 'Home First Finance Company'),
+  (107, 'Homeshree Housing Finance Ltd'),
+  (108, 'HSBC'),
+  (109, 'ICICI ARMED FORCES'),
+  (110, 'ICICI AWS'),
+  (111, 'ICICI Bank'),
+  (112, 'ICICI BANK  <12 MONTHS TENURE'),
+  (113, 'ICICI Bank - Digital'),
+  (114, 'ICICI Bank (Connector Code)'),
+  (115, 'ICICI Bank (DST) - Ghaziabad Only'),
+  (116, 'ICICI Bank (DST) - Pune Only'),
+  (117, 'ICICI Home Finance'),
+  (118, 'IDBI Bank'),
+  (119, 'IDFC'),
+  (120, 'IDFC First Bank'),
+  (121, 'IIFL'),
+  (122, 'IIFL-DST'),
+  (123, 'Incred'),
+  (124, 'IndiaBulls'),
+  (125, 'IndiaBulls (DSA)'),
+  (126, 'Indian Bank'),
+  (127, 'Indian Overseas Bank'),
+  (128, 'INDIFI'),
+  (129, 'Indostar'),
+  (130, 'INDUSIND'),
+  (131, 'IndusInd Bank'),
+  (132, 'INDUSIND CAT C1000/CAT C'),
+  (133, 'INDUSIND GOVT'),
+  (134, 'J & K Bank (Delhi)'),
+  (135, 'Jana Small Finance Bank Ltd'),
+  (136, 'Jio Finance'),
+  (137, 'JM Financials Products Ltd'),
+  (138, 'Karur Vysya Bank'),
+  (139, 'KIFS Housing Finance Limited'),
+  (140, 'Kogta Financial (India) Ltd'),
+  (141, 'Kotak (Commercial) RBG verticle'),
+  (142, 'Kotak Agri'),
+  (143, 'Kotak Bank'),
+  (144, 'KOTAK OD'),
+  (145, 'KOTAK PL'),
+  (146, 'Kotak Prime'),
+  (147, 'Kotak Wholesale Business Banking (SME)'),
+  (148, 'Krazybee Services Private Limited'),
+  (149, 'L&T'),
+  (150, 'L&T Consulting'),
+  (151, 'L&T Finance'),
+  (152, 'L&T Finance (Connector)'),
+  (153, 'Lending Kart'),
+  (154, 'LIC Housing Finance Ltd'),
+  (155, 'M Capital (Ditya Finance Pvt Ltd)'),
+  (156, 'Mahindra Financial Services Ltd'),
+  (157, 'Mahindra Rural Home Finance Ltd'),
+  (158, 'Manappuram Finance Ltd'),
+  (159, 'Mangal Credit & Fincorp Ltd'),
+  (160, 'MAS Financial Services Ltd'),
+  (161, 'MAS Rural Housing'),
+  (162, 'Moneywide (My Loancare Ventures Pvt Ltd)'),
+  (163, 'Motilal Oswal Home Finance Ltd (MOHFL)'),
+  (164, 'MUTHOOT'),
+  (165, 'Muthoot Finance Ltd'),
+  (166, 'Muthoot Fincorp Ltd'),
+  (167, 'Muthoot HomeFin (INDIA) Ltd'),
+  (168, 'Muthoot Housing Finance Ltd'),
+  (169, 'Navi Fintech Pvt Ltd'),
+  (170, 'Neo Growth'),
+  (171, 'Nivara Home Finance Ltd'),
+  (172, 'Niyogin Fintech Ltd'),
+  (173, 'Northern Arc Capital'),
+  (174, 'Open Financial Technologies Pvt Ltd'),
+  (175, 'PAYSENSE'),
+  (176, 'PIRAMAL'),
+  (177, 'Piramal Housing Finance'),
+  (178, 'Piramal Housing Finance (DST)'),
+  (179, 'PNB Cards & Services'),
+  (180, 'PNB Home Finance Ltd (PNBHFL)'),
+  (181, 'PNB Home Finance Ltd (PNBHFL) - DST'),
+  (182, 'POONAWALLA'),
+  (183, 'Poonawalla Finance'),
+  (184, 'Profectus Capital'),
+  (185, 'Punjab & Sindh Bank'),
+  (186, 'Punjab National Bank'),
+  (187, 'Ratnaafin Capital Pvt Ltd'),
+  (188, 'Rattanindia Finance Pvt Ltd'),
+  (189, 'RBL Bank'),
+  (190, 'REPCO Home Finance'),
+  (191, 'Roha Housing Finance'),
+  (192, 'Rupeek (GL)'),
+  (193, 'Sammaan Capital (Square Yards Consulting)'),
+  (194, 'Saraswat Bank'),
+  (195, 'Saraswat Bank (CCBG)'),
+  (196, 'Satin Housing Finance'),
+  (197, 'SBM'),
+  (198, 'SBM Bank (State Bank of Mauritius)'),
+  (199, 'Shinhan Bank'),
+  (200, 'SHRIRAM FINANCE'),
+  (201, 'Shriram Finance Limited'),
+  (202, 'Shriram Housing Finance Ltd'),
+  (203, 'Shubh Loan'),
+  (204, 'Shubham Finance'),
+  (205, 'SMC Finance/Moneywise Financial Service Pvt Ltd'),
+  (206, 'SME Corner (Digikredit)'),
+  (207, 'South Indian Bank Ltd'),
+  (208, 'SRG Housing Finance Limited'),
+  (209, 'SSA Finserv Private Limited'),
+  (210, 'Standard Chartered Bank (SCB)'),
+  (211, 'State Bank of India (SBI)'),
+  (212, 'State Bank of India (SBI) - Lucknow'),
+  (213, 'State Bank of India Capital (SBI Caps) - DST'),
+  (214, 'Sundaram Home Finance Ltd'),
+  (215, 'Suryoday Small Finance Bank Ltd'),
+  (216, 'Svatantra Micro Housing Finance'),
+  (217, 'TATA CAPITAL >12 MONTHS TENURE'),
+  (218, 'Tata Capital Financial Services Ltd'),
+  (219, 'Tata Capital Financial Services Ltd (Digital)'),
+  (220, 'TATA CAPITAL OD'),
+  (221, 'TATA CAPITAL PL'),
+  (222, 'Tata Housing Finance Ltd (DSA)'),
+  (223, 'Tata Housing Finance Ltd (DST)'),
+  (224, 'Tezzract Fintech Pvt Ltd'),
+  (225, 'UGRO Capital'),
+  (226, 'Ujjivan Small Finance Bank'),
+  (227, 'UMEED Housing Finance Co. Ltd'),
+  (228, 'Union Bank of India (Delhi)'),
+  (229, 'Union Bank of India (Mumbai)'),
+  (230, 'United Capital (United Commerce)'),
+  (231, 'Unity Small Finance Bank/Centrum Direct Ltd'),
+  (232, 'UPF Ltd'),
+  (233, 'UPWARDS'),
+  (234, 'Upwards Fintech Services Pvt Ltd'),
+  (235, 'UTKARSH'),
+  (236, 'Utkarsh Bank'),
+  (237, 'Varthana Finance'),
+  (238, 'Vastu Housing Finance Corporation Ltd'),
+  (239, 'Veritas Finance Limited'),
+  (240, 'Whizdm Innovations Pvt Ltd (Moneyview)'),
+  (241, 'Yes Bank (DSA)'),
+  (242, 'Yes Bank (DST)'),
+  (243, 'YES BANK OWN'),
+  (244, 'YES BANK SILVER'),
+  (245, 'Zip Loan');
+
+SELECT setval(pg_get_serial_sequence('banks', 'id'), 245, TRUE);
 
 -- ── 6. Leads ─────────────────────────────────────────────────
-CREATE TABLE IF NOT EXISTS leads (
+CREATE TABLE leads (
   id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   full_name        VARCHAR(200)  NOT NULL,
   phone            VARCHAR(15)   NOT NULL UNIQUE,
@@ -382,17 +370,6 @@ CREATE TABLE IF NOT EXISTS leads (
   updated_at       TIMESTAMPTZ   NOT NULL DEFAULT NOW()
 );
 
--- Ensure additive/nullable lead columns on upgrades
-ALTER TABLE leads ALTER COLUMN cp_id DROP NOT NULL;
-ALTER TABLE leads ADD COLUMN IF NOT EXISTS remark       TEXT;
-ALTER TABLE leads ADD COLUMN IF NOT EXISTS scheduled_at TIMESTAMPTZ;
-ALTER TABLE leads ADD COLUMN IF NOT EXISTS company      VARCHAR(255);
-ALTER TABLE leads ADD COLUMN IF NOT EXISTS occupation   VARCHAR(20);
-ALTER TABLE leads ADD COLUMN IF NOT EXISTS salary       NUMERIC(15,2);
-ALTER TABLE leads ADD COLUMN IF NOT EXISTS turnover     NUMERIC(15,2);
-ALTER TABLE leads ADD COLUMN IF NOT EXISTS location     VARCHAR(255);
-
--- Auto-update updated_at on row change
 CREATE OR REPLACE FUNCTION update_updated_at()
 RETURNS TRIGGER LANGUAGE plpgsql AS $$
 BEGIN
@@ -401,13 +378,12 @@ BEGIN
 END;
 $$;
 
-DROP TRIGGER IF EXISTS trg_leads_updated_at ON leads;
 CREATE TRIGGER trg_leads_updated_at
   BEFORE UPDATE ON leads
   FOR EACH ROW EXECUTE FUNCTION update_updated_at();
 
 -- ── 7. Lead Comments ─────────────────────────────────────────
-CREATE TABLE IF NOT EXISTS lead_comments (
+CREATE TABLE lead_comments (
   id              SERIAL PRIMARY KEY,
   lead_id         UUID         NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
   user_id         UUID         NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
@@ -417,33 +393,31 @@ CREATE TABLE IF NOT EXISTS lead_comments (
 );
 
 -- ── 8. Indexes ───────────────────────────────────────────────
-CREATE INDEX IF NOT EXISTS idx_leads_cp_id              ON leads (cp_id);
-CREATE INDEX IF NOT EXISTS idx_leads_created_by         ON leads (created_by);
-CREATE INDEX IF NOT EXISTS idx_leads_status_id          ON leads (status_id);
-CREATE INDEX IF NOT EXISTS idx_leads_loan_type_id       ON leads (loan_type_id);
-CREATE INDEX IF NOT EXISTS idx_leads_created_at         ON leads (created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_leads_phone              ON leads (phone);
-CREATE INDEX IF NOT EXISTS idx_leads_occupation         ON leads (occupation);
-CREATE INDEX IF NOT EXISTS idx_leads_location           ON leads (location);
-CREATE INDEX IF NOT EXISTS idx_leads_scheduled_at       ON leads (scheduled_at) WHERE scheduled_at IS NOT NULL;
-CREATE INDEX IF NOT EXISTS idx_leads_full_name          ON leads USING gin(to_tsvector('simple', full_name));
-CREATE INDEX IF NOT EXISTS idx_users_role_id            ON users (role_id);
-CREATE INDEX IF NOT EXISTS idx_users_email              ON users (email);
-CREATE INDEX IF NOT EXISTS idx_users_assigned_cp_ids    ON users USING gin (assigned_cp_ids);
-CREATE INDEX IF NOT EXISTS idx_users_parent_cp_id       ON users (parent_cp_id) WHERE parent_cp_id IS NOT NULL;
-CREATE INDEX IF NOT EXISTS idx_lead_comments_lead_id    ON lead_comments (lead_id);
-CREATE INDEX IF NOT EXISTS idx_lead_comments_created_at ON lead_comments (created_at DESC);
+CREATE INDEX idx_leads_cp_id              ON leads (cp_id);
+CREATE INDEX idx_leads_created_by         ON leads (created_by);
+CREATE INDEX idx_leads_status_id          ON leads (status_id);
+CREATE INDEX idx_leads_loan_type_id       ON leads (loan_type_id);
+CREATE INDEX idx_leads_created_at         ON leads (created_at DESC);
+CREATE INDEX idx_leads_phone              ON leads (phone);
+CREATE INDEX idx_leads_occupation         ON leads (occupation);
+CREATE INDEX idx_leads_location           ON leads (location);
+CREATE INDEX idx_leads_scheduled_at       ON leads (scheduled_at) WHERE scheduled_at IS NOT NULL;
+CREATE INDEX idx_leads_full_name          ON leads USING gin(to_tsvector('simple', full_name));
+CREATE INDEX idx_users_role_id            ON users (role_id);
+CREATE INDEX idx_users_email              ON users (email);
+CREATE INDEX idx_users_assigned_cp_ids    ON users USING gin (assigned_cp_ids);
+CREATE INDEX idx_users_parent_cp_id       ON users (parent_cp_id) WHERE parent_cp_id IS NOT NULL;
+CREATE INDEX idx_lead_comments_lead_id    ON lead_comments (lead_id);
+CREATE INDEX idx_lead_comments_created_at ON lead_comments (created_at DESC);
 
 -- ── 9. Row Level Security (RLS) ──────────────────────────────
 ALTER TABLE leads ENABLE ROW LEVEL SECURITY;
 ALTER TABLE users ENABLE ROW LEVEL SECURITY;
 
-DROP POLICY IF EXISTS leads_admin_all ON leads;
 CREATE POLICY leads_admin_all ON leads
   AS PERMISSIVE FOR ALL
   USING (current_setting('app.current_role', TRUE) = 'admin');
 
-DROP POLICY IF EXISTS leads_cp_own ON leads;
 CREATE POLICY leads_cp_own ON leads
   AS PERMISSIVE FOR ALL
   USING (
@@ -451,12 +425,10 @@ CREATE POLICY leads_cp_own ON leads
     AND cp_id = current_setting('app.current_user_id', TRUE)::uuid
   );
 
-DROP POLICY IF EXISTS users_admin_all ON users;
 CREATE POLICY users_admin_all ON users
   AS PERMISSIVE FOR ALL
   USING (current_setting('app.current_role', TRUE) = 'admin');
 
-DROP POLICY IF EXISTS users_cp_self ON users;
 CREATE POLICY users_cp_self ON users
   AS PERMISSIVE FOR SELECT
   USING (
@@ -464,37 +436,49 @@ CREATE POLICY users_cp_self ON users
     AND id = current_setting('app.current_user_id', TRUE)::uuid
   );
 
--- ── 10. Seed Data — Admin, User, Channel Partner ─────────────
--- Default passwords (CHANGE IMMEDIATELY AFTER FIRST LOGIN):
---   Admin           : admin@dhansampatti.com / Admin@123
---   Channel Partner : cp@dhansampatti.com    / Partner@123
---   User            : user@dhansampatti.com  / User@123
+-- ── 10. Seed Data — 4 Default Users (1 per role) ─────────────
+-- Only bcrypt cost-12 password hashes are stored here; plaintext
+-- credentials live in .env.local (gitignored via .env*).
+
 INSERT INTO users (name, email, password_hash, role_id)
 VALUES (
   'Super Admin',
   'admin@dhansampatti.com',
-  '$2a$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/LewY5oQpAP4mWyPfu',
-  (SELECT id FROM roles WHERE role_name = 'admin')
-)
-ON CONFLICT (email) DO NOTHING;
+  '$2b$12$MgFMSxuHyMZuGcLvuWuDvOJ7ohksCY0DKE6Bamk/FvaHUl3Y.3NYy',
+  1
+);
 
-INSERT INTO users (name, email, password_hash, role_id, mobile_no)
+INSERT INTO users (name, email, password_hash, role_id, mobile_no, gender, pan_card, address)
 VALUES (
   'Default Channel Partner',
   'cp@dhansampatti.com',
-  '$2a$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/LewY5oQpAP4mWyPfu',
-  (SELECT id FROM roles WHERE role_name = 'channel_partner'),
-  '9876543210'
-)
-ON CONFLICT (email) DO NOTHING;
+  '$2b$12$GcEjKyVY2j46iZaWaAYYjeFUyZFHsRy76AVjBp3GRLN23J3.1OITK',
+  3,
+  '9876543210',
+  'female',
+  'ABCDE1234F',
+  'Bengaluru'
+);
 
-INSERT INTO users (name, email, password_hash, role_id, mobile_no, assigned_cp_ids)
+INSERT INTO users (name, email, password_hash, role_id, mobile_no, gender, assigned_cp_ids)
 VALUES (
   'Default User',
   'user@dhansampatti.com',
-  '$2a$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/LewY5oQpAP4mWyPfu',
-  (SELECT id FROM roles WHERE role_name = 'user'),
+  '$2b$12$HGoLMmbzipEy6yWWaYqFLuaYX6S/omrBcRgsZeCjtp35VFyTe9b3G',
+  2,
   '9876543211',
+  'male',
   ARRAY[(SELECT id FROM users WHERE email = 'cp@dhansampatti.com')]::uuid[]
-)
-ON CONFLICT (email) DO NOTHING;
+);
+
+INSERT INTO users (name, email, password_hash, role_id, mobile_no, gender, parent_cp_id, assigned_cp_ids)
+VALUES (
+  'Default Sub-DSA',
+  'subdsa@dhansampatti.com',
+  '$2b$12$mRWzrZiv8R6hmHA9t.zyqug3GmrfMiPy0zjZF2sLt6t0lInIGzqtG',
+  4,
+  '9876543212',
+  'male',
+  (SELECT id FROM users WHERE email = 'cp@dhansampatti.com'),
+  ARRAY[(SELECT id FROM users WHERE email = 'cp@dhansampatti.com')]::uuid[]
+);
