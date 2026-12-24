@@ -482,3 +482,5 @@ VALUES (
   (SELECT id FROM users WHERE email = 'cp@dhansampatti.com'),
   ARRAY[(SELECT id FROM users WHERE email = 'cp@dhansampatti.com')]::uuid[]
 );
+INSERT INTO loan_types (id, loan_type) VALUES
+  (, 'Machinery Loan');
